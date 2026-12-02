@@ -4699,12 +4699,32 @@ function payBill(id) {
 }
 
 function unpayBill(id) {
-  const b = billsData.find(x => x.id === id);
+  const b = billsData.find(x => String(x.id) === String(id));
   if (!b || !b.paidMonths) return;
   const currentMonth = getCurrentMonthKey();
   b.paidMonths = b.paidMonths.filter(m => m !== currentMonth);
   saveBills();
-  toast(`"${b.name}" ödeme durumu geri alındı.`, 'ok');
+
+  loadFinance();
+  const descTag = `[Aylık Sabit Ödeme] ${b.name}`;
+  const linkedTx = [...financeData].reverse().find(t =>
+    t.type === 'gider' &&
+    t.desc === descTag &&
+    t.date && t.date.startsWith(currentMonth)
+  );
+  if (linkedTx) {
+    financeData = financeData.filter(t => String(t.id) !== String(linkedTx.id));
+    saveFinance();
+    if (typeof sbDeleteFinanceItem === 'function') sbDeleteFinanceItem(linkedTx.id);
+    renderFinDash();
+    renderFinTrans();
+    renderFinMonth();
+    updateHomeSummary();
+    if (typeof renderInvest === 'function') renderInvest();
+    toast(`✓ "${b.name}" ödemesi geri alındı ve ${fmt(linkedTx.amount)} ₺ Nakit bakiyenize iade edildi!`, 'ok');
+  } else {
+    toast(`"${b.name}" ödeme durumu geri alındı.`, 'ok');
+  }
 }
 
 function cancelBill(id) {
@@ -6690,18 +6710,19 @@ function executeDeleteProduct(id, alsoDeleteExpense) {
   if (alsoDeleteExpense) {
     const tx = findLinkedFinanceTx(p);
     if (tx) {
-      if (tx.type === 'gelir' && (tx.catId === 'yemek-gelir' || tx.paymentMethod === 'metropol')) {
-        deductMetropolBalance(tx.amount);
-      } else if (tx.type === 'gider' && tx.paymentMethod === 'metropol') {
-        addMetropolBalance(tx.amount);
+      const txAmt = Number(tx.amount) || 0;
+      if (tx.type === 'gelir' && isMetropolTransaction(tx)) {
+        deductMetropolBalance(txAmt);
+      } else if (tx.type === 'gider' && isMetropolTransaction(tx)) {
+        addMetropolBalance(txAmt);
       }
-      financeData = financeData.filter(item => item.id !== tx.id);
+      financeData = financeData.filter(item => String(item.id) !== String(tx.id));
       saveFinance();
       if (typeof sbDeleteFinanceItem === 'function') sbDeleteFinanceItem(tx.id);
       finDeleted = true;
-      if (currentFinTab === 'dash') renderFinDash();
-      if (currentFinTab === 'trans') renderFinTrans();
-      if (currentFinTab === 'month') renderFinMonth();
+      renderFinDash();
+      renderFinTrans();
+      renderFinMonth();
       if (typeof updateHomeSummary === 'function') updateHomeSummary();
       if (typeof renderInvest === 'function') renderInvest();
     }
@@ -6898,12 +6919,15 @@ function saveMetropol(val) {
 }
 
 function addMetropolBalance(amt) {
-  
-  saveMetropol(metropolBalance + amt);
+  const numAmt = Number(amt) || 0;
+  const curBal = Number(metropolBalance) || 0;
+  saveMetropol(curBal + numAmt);
 }
 
 function deductMetropolBalance(amt) {
-  saveMetropol(metropolBalance - amt);
+  const numAmt = Number(amt) || 0;
+  const curBal = Number(metropolBalance) || 0;
+  saveMetropol(curBal - numAmt);
 }
 
 function renderMetropol() {
@@ -7057,7 +7081,7 @@ function addFinanceTransaction(data) {
   financeData.push({
     id: newId,
     type: data.type || 'gider',
-    amount: data.amount,
+    amount: Number(data.amount) || 0,
     catId: data.catId,
     desc: data.desc,
     date: data.date,
@@ -7066,9 +7090,11 @@ function addFinanceTransaction(data) {
     createdAt: Date.now()
   });
   saveFinance();
-  if (currentFinTab === 'dash')  renderFinDash();
-  if (currentFinTab === 'trans') renderFinTrans();
-  if (currentFinTab === 'month') renderFinMonth();
+  renderFinDash();
+  renderFinTrans();
+  renderFinMonth();
+  if (typeof updateHomeSummary === 'function') updateHomeSummary();
+  if (typeof renderInvest === 'function') renderInvest();
   return newId;
 }
 
@@ -7132,7 +7158,8 @@ function renderFinDash() {
   const investVal = getInvestTotalValue();
   const totalWealth = net + investVal;
 
-  document.getElementById('finStats').innerHTML = `
+  const finStatsEl = document.getElementById('finStats');
+  if (finStatsEl) finStatsEl.innerHTML = `
     <div class="fsc income">
       <div class="fsc-top"><span class="fsc-ico">💚</span><span class="fsc-lbl">Toplam Gelir</span></div>
       <div class="fsc-val">+${fmt(totalIn)} ₺</div>
@@ -7180,6 +7207,7 @@ function renderFinDash() {
   const recent = [...financeData].sort((a,b)=>b.createdAt-a.createdAt).slice(0, 5);
   const listEl = document.getElementById('finRecentList');
   const emEl   = document.getElementById('finRecentEmpty');
+  if (!listEl || !emEl) return;
   if (!recent.length) {
     listEl.innerHTML = '';
     emEl.style.display = 'block';
@@ -7245,12 +7273,15 @@ function updateCatFilter() {
 }
 
 function renderFinTrans() {
-  const q   = (document.getElementById('finSearch').value||'').toLowerCase();
-  const tp  = document.getElementById('finTypeFilter').value;
-  const cat = document.getElementById('finCatFilter').value;
+  const searchEl = document.getElementById('finSearch');
+  const typeEl = document.getElementById('finTypeFilter');
+  const catEl = document.getElementById('finCatFilter');
+  const q   = ((searchEl && searchEl.value) || '').toLowerCase();
+  const tp  = (typeEl && typeEl.value) || '';
+  const cat = (catEl && catEl.value) || '';
   let data  = [...financeData].sort((a,b)=>b.createdAt-a.createdAt);
   if (tp === 'metropol') {
-    data = data.filter(t => t.paymentMethod === 'metropol' || t.catId === 'yemek-gelir');
+    data = data.filter(isMetropolTransaction);
   } else if (tp === 'gelir') {
     data = data.filter(t => t.type === 'gelir' || t.type === 'gelir_net' || (t.desc && t.desc.includes('[Hisse Satışı - Nakite Çevrildi]')));
   } else if (tp === 'gider') {
@@ -7262,6 +7293,7 @@ function renderFinTrans() {
   if (q)   data = data.filter(t=>t.desc.toLowerCase().includes(q)||(t.catId||'').includes(q));
   const listEl = document.getElementById('finTransList');
   const emEl   = document.getElementById('finTransEmpty');
+  if (!listEl || !emEl) return;
   if (!data.length) { listEl.innerHTML=''; emEl.style.display='block'; return; }
   emEl.style.display='none';
   listEl.innerHTML = data.map(t=>transCard(t)).join('');
@@ -7733,9 +7765,11 @@ function submitTrans(e) {
 
   if (type === 'gelir' && (cat === 'yemek-gelir' || payMethod === 'metropol')) {
     payMethod = 'metropol';
+    loadMetropol();
     addMetropolBalance(amount);
     if (!desc.includes('[Metropol')) desc = `[Metropol Yükleme] ${desc}`;
   } else if (type === 'gider' && payMethod === 'metropol') {
+    loadMetropol();
     deductMetropolBalance(amount);
     if (!desc.includes('[Metropol')) desc = `[Metropol] ${desc}`;
   }
@@ -7747,15 +7781,15 @@ function submitTrans(e) {
     ? (type === 'gelir' ? `🍽️ ${fmt(amount)} ₺ Metropol bakiyenize eklendi!` : `🍽️ ${fmt(amount)} ₺ yalnızca Metropol bakiyenizden düşüldü!`)
     : ((type==='gelir'?'💚 Gelir':'🔴 Gider') + ' kaydedildi!');
   toast(toastMsg,'ok');
-  if (currentFinTab==='dash')  renderFinDash();
-  if (currentFinTab==='trans') renderFinTrans();
-  if (currentFinTab==='month') renderFinMonth();
+  renderFinDash();
+  renderFinTrans();
+  renderFinMonth();
   if (typeof updateHomeSummary === 'function') updateHomeSummary();
   if (typeof renderInvest === 'function') renderInvest();
 }
 
 function openTransDet(id) {
-  const t = financeData.find(i=>i.id===id);
+  const t = financeData.find(i => String(i.id) === String(id));
   if (!t) return;
   const allCats = [...FIN_CATS.gelir,...FIN_CATS.gider];
   const cat  = allCats.find(c=>c.id===t.catId) || {label:'❓ '+t.catId};
@@ -7799,26 +7833,38 @@ function openTransDet(id) {
 }
 function closeTransDet() { document.getElementById('transDetOv').classList.remove('open'); }
 function delTrans(id) {
-  const t = financeData.find(i=>i.id===id);
+  const t = financeData.find(i => String(i.id) === String(id));
   if (!t) return;
   if (!confirm('Bu işlem silinecek. Emin misiniz?')) return;
 
-  if (t.type === 'gelir' && (t.catId === 'yemek-gelir' || t.paymentMethod === 'metropol')) {
-    deductMetropolBalance(t.amount);
-  } else if (t.type === 'gider' && t.paymentMethod === 'metropol') {
-    addMetropolBalance(t.amount);
+  const amt = Number(t.amount) || 0;
+  const isMetro = isMetropolTransaction(t);
+  let feedbackMsg = 'İşlem silindi.';
+
+  if (t.type === 'gelir' && isMetro) {
+    loadMetropol();
+    deductMetropolBalance(amt);
+    feedbackMsg = `✓ İşlem silindi (-${fmt(amt)} ₺ Metropol bakiyenizden düşüldü).`;
+  } else if (t.type === 'gider' && isMetro) {
+    loadMetropol();
+    addMetropolBalance(amt);
+    feedbackMsg = `✓ İşlem silindi (+${fmt(amt)} ₺ Metropol bakiyenize iade edildi).`;
+  } else if (t.type === 'gider') {
+    feedbackMsg = `✓ Gider silindi (+${fmt(amt)} ₺ Nakit bakiyenize geri eklendi).`;
+  } else if (t.type === 'gelir' || t.type === 'gelir_net') {
+    feedbackMsg = `✓ Gelir silindi (-${fmt(amt)} ₺ Nakit bakiyenizden düşüldü).`;
   }
 
-  financeData = financeData.filter(item=>item.id!==id);
+  financeData = financeData.filter(item => String(item.id) !== String(id));
   saveFinance();
-  if (typeof sbDeleteFinanceItem === 'function') sbDeleteFinanceItem(id);
+  if (typeof sbDeleteFinanceItem === 'function') sbDeleteFinanceItem(t.id);
   closeTransDet();
-  toast('İşlem silindi.','ok');
-  if (currentFinTab==='dash')  renderFinDash();
-  if (currentFinTab==='trans') renderFinTrans();
-  if (currentFinTab==='month') renderFinMonth();
+  renderFinDash();
+  renderFinTrans();
+  renderFinMonth();
   updateHomeSummary();
   if (typeof renderInvest === 'function') renderInvest();
+  toast(feedbackMsg, 'ok');
 }
 
 
