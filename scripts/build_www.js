@@ -57,6 +57,59 @@ function build() {
 
     fs.writeFileSync(path.join(dir, 'runtime-config.js'), runtime, 'utf8');
     fs.writeFileSync(path.join(dir, '.nojekyll'), '', 'utf8');
+
+    const legacyWebDir = path.join(dir, 'web');
+    fs.mkdirSync(legacyWebDir, { recursive: true });
+    const legacyRedirectHtml = `<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MyTakip Yönlendiriliyor...</title>
+  <meta http-equiv="refresh" content="0; url=../" />
+  <script>
+    (function () {
+      window.location.replace('../' + window.location.search + window.location.hash);
+    })();
+  </script>
+</head>
+<body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#0b1120;color:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,sans-serif;text-align:center;">
+  <div>
+    <p style="font-size:16px;font-weight:600;margin-bottom:8px;">MyTakip açılıyor...</p>
+    <a href="../" style="color:#818cf8;">Devam etmek için dokunun</a>
+  </div>
+</body>
+</html>
+`;
+    fs.writeFileSync(path.join(legacyWebDir, 'index.html'), legacyRedirectHtml, 'utf8');
+
+    const fallback404Html = `<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MyTakip</title>
+  <script>
+    (function () {
+      var parts = window.location.pathname.split('/').filter(Boolean);
+      var base = (window.location.hostname.endsWith('github.io') && parts.length > 0)
+        ? '/' + parts[0] + '/'
+        : '/';
+      if (window.location.pathname !== base) {
+        window.location.replace(base + window.location.search + window.location.hash);
+      }
+    })();
+  </script>
+</head>
+<body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#0b1120;color:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,sans-serif;text-align:center;">
+  <div>
+    <p style="font-size:16px;font-weight:600;margin-bottom:8px;">MyTakip ana sayfasına yönlendiriliyorsunuz...</p>
+    <a href="/funal/" style="color:#818cf8;">Ana sayfaya git</a>
+  </div>
+</body>
+</html>
+`;
+    fs.writeFileSync(path.join(dir, '404.html'), fallback404Html, 'utf8');
   }
 
   console.log('out/ ve www/ hazir: ' + WEB_FILES.length + ' dosya + runtime-config.js');
