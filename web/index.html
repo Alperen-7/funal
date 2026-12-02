@@ -3204,7 +3204,7 @@ function renderInvest() {
 
 function getCashBalance() {
   const totalIn  = (financeData || []).filter(isActualIncome).reduce((s,t)=> s + (Number(t.amount) || 0), 0);
-  const totalEx  = (financeData || []).filter(t=>t.type==='gider').reduce((s,t)=> s + (Number(t.amount) || 0), 0);
+  const totalEx  = (financeData || []).filter(isCashExpense).reduce((s,t)=> s + (Number(t.amount) || 0), 0);
   const totalNetAdd = (financeData || []).filter(t=>t.type==='gelir_net' || (t.desc && t.desc.includes('[Hisse Satışı - Nakite Çevrildi]'))).reduce((s,t)=> s + (Number(t.amount) || 0), 0);
   const bal = (totalIn + totalNetAdd) - totalEx;
   return (isNaN(bal) || !isFinite(bal)) ? 0 : bal;
@@ -6848,7 +6848,7 @@ function setOcrPay(method) {
     if (method === 'kredi_karti') {
       noteEl.textContent = '💳 Kredi Kartı seçildi: Fiş toplamı Gelir-Gider modülüne "Kredi Kartı / Borç" gideri olarak yansıtılacak.';
     } else if (method === 'metropol') {
-      noteEl.textContent = `🍽️ Metropol seçildi: Fiş toplamı Metropol Yemek Bakiyenizden (Mevcut: ${fmt(metropolBalance)} ₺) düşülecek ve Restoran/Yemek gideri yazılacak.`;
+      noteEl.textContent = `🍽️ Metropol seçildi: Fiş toplamı yalnızca Metropol Yemek Bakiyenizden (Mevcut: ${fmt(metropolBalance)} ₺) düşülecek, Nakit Bakiyenizi etkilemeyecektir.`;
     } else {
       noteEl.textContent = '💵 Nakit seçildi: Fiş toplamı doğrudan "Market / Alışveriş" gideri olarak kaydedilecek.';
     }
@@ -6866,8 +6866,8 @@ function setTransPay(method) {
       const isIncome = document.getElementById('transType').value === 'gelir';
       note.style.display = 'block';
       note.textContent = isIncome
-        ? `🍽️ Metropol seçildi: Bu tutar Metropol Yemek Bakiyenize eklenecek (Yemek ücreti olduğu için Toplam Gelir'i etkilemez).`
-        : `🍽️ Metropol seçildi: Bu harcama Metropol Yemek Bakiyenizden (Mevcut: ${fmt(metropolBalance)} ₺) düşecek ve Toplam Gidere dahil edilecektir.`;
+        ? `🍽️ Metropol seçildi: Bu tutar yalnızca Metropol Yemek Bakiyenize eklenecek, Nakit Bakiyenizi etkilemez.`
+        : `🍽️ Metropol seçildi: Bu harcama yalnızca Metropol Yemek Bakiyenizden (Mevcut: ${fmt(metropolBalance)} ₺) düşecek, Nakit Bakiyenizi etkilemeyecektir.`;
     } else {
       note.style.display = 'none';
     }
@@ -7004,10 +7004,23 @@ let financeData = [];
 let currentFinTab = 'dash';
 let editingTransType = 'gelir';
 
+function isMetropolTransaction(t) {
+  if (!t) return false;
+  if (t.paymentMethod === 'metropol') return true;
+  if (t.type === 'gelir' && t.catId === 'yemek-gelir') return true;
+  if (t.desc && (t.desc.includes('[Metropol]') || t.desc.includes('[Metropol Yükleme]'))) return true;
+  return false;
+}
+
 function isActualIncome(t) {
   if (!t || t.type !== 'gelir') return false;
-  
-  if (t.paymentMethod === 'metropol' || t.catId === 'yemek-gelir') return false;
+  if (isMetropolTransaction(t)) return false;
+  return true;
+}
+
+function isCashExpense(t) {
+  if (!t || t.type !== 'gider') return false;
+  if (isMetropolTransaction(t)) return false;
   return true;
 }
 
@@ -7071,6 +7084,10 @@ function loadFinance() {
       t.type = 'gelir_net';
       changed = true;
     }
+    if (!t.paymentMethod && isMetropolTransaction(t)) {
+      t.paymentMethod = 'metropol';
+      changed = true;
+    }
   });
   if (changed) saveFinance();
 }
@@ -7102,13 +7119,14 @@ function renderFinDash() {
   const now    = new Date();
   const thisM  = now.getFullYear() + '-' + String(now.getMonth()+1).padStart(2,'0');
   
-  const totalIn  = financeData.filter(isActualIncome).reduce((s,t)=>s+t.amount,0);
-  const totalEx  = financeData.filter(t=>t.type==='gider').reduce((s,t)=>s+t.amount,0);
-  const totalNetAdd = financeData.filter(t=>t.type==='gelir_net' || (t.desc && t.desc.includes('[Hisse Satışı - Nakite Çevrildi]'))).reduce((s,t)=>s+t.amount,0);
+  const totalIn  = financeData.filter(isActualIncome).reduce((s,t)=>s+(Number(t.amount)||0),0);
+  const totalEx  = financeData.filter(isCashExpense).reduce((s,t)=>s+(Number(t.amount)||0),0);
+  const totalMetroEx = financeData.filter(t=>t.type==='gider'&&isMetropolTransaction(t)).reduce((s,t)=>s+(Number(t.amount)||0),0);
+  const totalNetAdd = financeData.filter(t=>t.type==='gelir_net' || (t.desc && t.desc.includes('[Hisse Satışı - Nakite Çevrildi]'))).reduce((s,t)=>s+(Number(t.amount)||0),0);
   const net      = (totalIn + totalNetAdd) - totalEx;
-  const mIn  = financeData.filter(t=>t.date&&t.date.startsWith(thisM)&&isActualIncome(t)).reduce((s,t)=>s+t.amount,0);
-  const mCashAdd = financeData.filter(t=>t.date&&t.date.startsWith(thisM)&&(t.type==='gelir_net'||(t.desc&&t.desc.includes('[Hisse Satışı - Nakite Çevrildi]')))).reduce((s,t)=>s+t.amount,0);
-  const mEx  = financeData.filter(t=>t.date&&t.date.startsWith(thisM)&&t.type==='gider').reduce((s,t)=>s+t.amount,0);
+  const mIn  = financeData.filter(t=>t.date&&t.date.startsWith(thisM)&&isActualIncome(t)).reduce((s,t)=>s+(Number(t.amount)||0),0);
+  const mCashAdd = financeData.filter(t=>t.date&&t.date.startsWith(thisM)&&(t.type==='gelir_net'||(t.desc&&t.desc.includes('[Hisse Satışı - Nakite Çevrildi]')))).reduce((s,t)=>s+(Number(t.amount)||0),0);
+  const mEx  = financeData.filter(t=>t.date&&t.date.startsWith(thisM)&&isCashExpense(t)).reduce((s,t)=>s+(Number(t.amount)||0),0);
   const mNet = (mIn + mCashAdd) - mEx;
 
   const investVal = getInvestTotalValue();
@@ -7122,6 +7140,7 @@ function renderFinDash() {
     <div class="fsc expense">
       <div class="fsc-top"><span class="fsc-ico">🔴</span><span class="fsc-lbl">Toplam Gider</span></div>
       <div class="fsc-val">-${fmt(totalEx)} ₺</div>
+      <div style="font-size:10.5px;color:var(--txt3);margin-top:2px">Nakit / Kredi Kartı Gideri</div>
     </div>
     <div class="fsc balance">
       <div class="fsc-top"><span class="fsc-ico">💵</span><span class="fsc-lbl">Nakit Bakiye</span></div>
@@ -7153,7 +7172,7 @@ function renderFinDash() {
       <div>
         <div class="fsc-lbl" style="color:var(--amber)">Metropol Yemek</div>
         <div class="fsc-val" id="metroBal">${fmt(metropolBalance)} ₺</div>
-        <div style="font-size:10.5px;color:var(--txt3);margin-top:2px">Devreden bakiye korunur</div>
+        <div style="font-size:10.5px;color:var(--txt3);margin-top:2px">${totalMetroEx > 0 ? ('Harcanan: -' + fmt(totalMetroEx) + ' ₺ · Nakitten ayrı') : 'Nakitten ayrı yemek cüzdanı'}</div>
       </div>
     </div>
   `;
@@ -7175,14 +7194,15 @@ function transCard(t) {
   const cat  = allCats.find(c=>c.id===t.catId) || {label:'❓ ' + t.catId};
   const ico  = cat.label.split(' ')[0];
   const lbl  = cat.label.replace(/^\S+\s/,'');
-  const isMetroLoad = t.type === 'gelir' && (t.paymentMethod === 'metropol' || t.catId === 'yemek-gelir');
+  const isMetroLoad = t.type === 'gelir' && isMetropolTransaction(t);
+  const isMetroExpense = t.type === 'gider' && isMetropolTransaction(t);
   const isCashInflow = t.type === 'gelir_net' || (t.desc && t.desc.includes('[Hisse Satışı - Nakite Çevrildi]'));
   const isIncome = t.type === 'gelir' || isCashInflow;
   const sign = isIncome ? '+' : '-';
   const cls  = isIncome ? 'pos' : 'neg';
   
   let payBadge = '';
-  if (t.paymentMethod === 'metropol') {
+  if (isMetropolTransaction(t)) {
     payBadge = '<span class="pay-badge pay-metropol">🍽️ Metropol</span>';
   } else if (t.paymentMethod === 'kredi_karti') {
     payBadge = '<span class="pay-badge pay-kredi_karti">💳 Kredi K.</span>';
@@ -7199,6 +7219,9 @@ function transCard(t) {
   } else if (isMetroLoad) {
     badgeClass = 'tb-metro';
     badgeText = '🍽️ YEMEK KARTI';
+  } else if (isMetroExpense) {
+    badgeClass = 'tb-metro';
+    badgeText = '🍽️ METROPOL';
   }
 
   return `<div class="tc ${typeClass}" onclick="openTransDet('${t.id}')">
@@ -7302,9 +7325,9 @@ function renderFinMonthCharts() {
   const daysInMonth = (sYear && sMonth) ? new Date(sYear, sMonth, 0).getDate() : 30;
 
   const monthTrans = financeData.filter(t => t.date && t.date.startsWith(selectedMonth));
-  const mIncome = monthTrans.filter(isActualIncome).reduce((s,t) => s + t.amount, 0);
-  const mCashAdd = monthTrans.filter(t => t.type === 'gelir_net' || (t.desc && t.desc.includes('[Hisse Satışı - Nakite Çevrildi]'))).reduce((s,t) => s + t.amount, 0);
-  const mExpense = monthTrans.filter(t => t.type === 'gider').reduce((s,t) => s + t.amount, 0);
+  const mIncome = monthTrans.filter(isActualIncome).reduce((s,t) => s + (Number(t.amount)||0), 0);
+  const mCashAdd = monthTrans.filter(t => t.type === 'gelir_net' || (t.desc && t.desc.includes('[Hisse Satışı - Nakite Çevrildi]'))).reduce((s,t) => s + (Number(t.amount)||0), 0);
+  const mExpense = monthTrans.filter(isCashExpense).reduce((s,t) => s + (Number(t.amount)||0), 0);
   const mNet = (mIncome + mCashAdd) - mExpense;
   const savingsRate = (mIncome + mCashAdd) > 0 ? ((mNet / (mIncome + mCashAdd)) * 100).toFixed(1) : 0;
 
@@ -7344,7 +7367,7 @@ function renderFinMonthCharts() {
       const dayItems = monthTrans.filter(t => t.date === dStr);
       const dayInc = dayItems.filter(isActualIncome).reduce((s,t) => s + t.amount, 0);
       const dayNetAdd = dayItems.filter(t => t.type === 'gelir_net' || (t.desc && t.desc.includes('[Hisse Satışı - Nakite Çevrildi]'))).reduce((s,t) => s + t.amount, 0);
-      const dayExp = dayItems.filter(t => t.type === 'gider').reduce((s,t) => s + t.amount, 0);
+      const dayExp = dayItems.filter(isCashExpense).reduce((s,t) => s + (Number(t.amount)||0), 0);
       runNet += (dayInc + dayNetAdd - dayExp);
       chartPoints.push({
         label: `${d}`,
@@ -7375,7 +7398,7 @@ function renderFinMonthCharts() {
         const items = monthTrans.filter(t => t.date === dStr);
         wInc += items.filter(isActualIncome).reduce((s,t) => s + t.amount, 0);
         wInc += items.filter(t => t.type === 'gelir_net' || (t.desc && t.desc.includes('[Hisse Satışı - Nakite Çevrildi]'))).reduce((s,t) => s + t.amount, 0);
-        wExp += items.filter(t => t.type === 'gider').reduce((s,t) => s + t.amount, 0);
+        wExp += items.filter(isCashExpense).reduce((s,t) => s + (Number(t.amount)||0), 0);
       }
       runNet += (wInc - wExp);
       chartPoints.push({
@@ -7397,7 +7420,7 @@ function renderFinMonthCharts() {
       const items = yearTrans.filter(t => t.date && t.date.startsWith(mStr));
       const mInc = items.filter(isActualIncome).reduce((s,t) => s + t.amount, 0) +
                    items.filter(t => t.type === 'gelir_net' || (t.desc && t.desc.includes('[Hisse Satışı - Nakite Çevrildi]'))).reduce((s,t) => s + t.amount, 0);
-      const mExp = items.filter(t => t.type === 'gider').reduce((s,t) => s + t.amount, 0);
+      const mExp = items.filter(isCashExpense).reduce((s,t) => s + (Number(t.amount)||0), 0);
       runNet += (mInc - mExp);
       chartPoints.push({
         label: mShortNames[m],
@@ -7420,7 +7443,7 @@ function renderFinMonthCharts() {
       const items = financeData.filter(t => t.date && t.date.startsWith(yr));
       const yInc = items.filter(isActualIncome).reduce((s,t) => s + t.amount, 0) +
                    items.filter(t => t.type === 'gelir_net' || (t.desc && t.desc.includes('[Hisse Satışı - Nakite Çevrildi]'))).reduce((s,t) => s + t.amount, 0);
-      const yExp = items.filter(t => t.type === 'gider').reduce((s,t) => s + t.amount, 0);
+      const yExp = items.filter(isCashExpense).reduce((s,t) => s + (Number(t.amount)||0), 0);
       runNet += (yInc - yExp);
       chartPoints.push({
         label: yr,
@@ -7553,8 +7576,8 @@ function renderFinMonthCharts() {
       const k = (t.date || '').slice(0, 7);
       if (!k) continue;
       if (!monthsGroup[k]) monthsGroup[k] = { inc: 0, exp: 0 };
-      if (isActualIncome(t) || t.type === 'gelir_net' || (t.desc && t.desc.includes('[Hisse Satışı - Nakite Çevrildi]'))) monthsGroup[k].inc += t.amount;
-      else if (t.type === 'gider') monthsGroup[k].exp += t.amount;
+      if (isActualIncome(t) || t.type === 'gelir_net' || (t.desc && t.desc.includes('[Hisse Satışı - Nakite Çevrildi]'))) monthsGroup[k].inc += (Number(t.amount)||0);
+      else if (isCashExpense(t)) monthsGroup[k].exp += (Number(t.amount)||0);
     }
     const allMKeys = Object.keys(monthsGroup).sort((a,b) => a.localeCompare(b)).slice(-6);
     const maxVal = Math.max(1, ...allMKeys.map(k => Math.max(monthsGroup[k].inc, monthsGroup[k].exp)));
@@ -7596,8 +7619,8 @@ function renderFinMonthCharts() {
 
   if (catBarsEl) {
     const catsMap = {};
-    monthTrans.filter(t => t.type === 'gider').forEach(t => {
-      catsMap[t.catId] = (catsMap[t.catId] || 0) + t.amount;
+    monthTrans.filter(isCashExpense).forEach(t => {
+      catsMap[t.catId] = (catsMap[t.catId] || 0) + (Number(t.amount)||0);
     });
     const sortedCats = Object.entries(catsMap).sort((a,b) => b[1] - a[1]);
 
@@ -7691,34 +7714,44 @@ function setTransType(type) {
   sel.innerHTML = FIN_CATS[type].map(c=>`<option value="${c.id}">${c.label}</option>`).join('');
   document.getElementById('transSubmitBtn').style.background =
     type==='gelir' ? 'linear-gradient(135deg,var(--ok),#059669)' : 'linear-gradient(135deg,var(--err),#dc2626)';
+  const curPay = document.getElementById('transPayMethod') ? document.getElementById('transPayMethod').value : 'nakit';
+  setTransPay(curPay);
 }
 
 function submitTrans(e) {
   e.preventDefault();
   const amount = parseFloat(document.getElementById('transAmount').value);
   const cat    = document.getElementById('transCat').value;
-  const desc   = document.getElementById('transDesc').value.trim();
+  let desc     = document.getElementById('transDesc').value.trim();
   const date   = document.getElementById('transDate').value;
   const type   = document.getElementById('transType').value;
-  const payMethod = document.getElementById('transPayMethod') ? document.getElementById('transPayMethod').value : 'nakit';
+  let payMethod = document.getElementById('transPayMethod') ? document.getElementById('transPayMethod').value : 'nakit';
   
   if (!amount || amount <= 0) { toast('Geçerli bir tutar girin.','err'); return; }
   if (!desc)                  { toast('Açıklama boş bırakılamaz.','err'); return; }
   if (!date)                  { toast('Tarih seçin.','err'); return; }
 
   if (type === 'gelir' && (cat === 'yemek-gelir' || payMethod === 'metropol')) {
+    payMethod = 'metropol';
     addMetropolBalance(amount);
+    if (!desc.includes('[Metropol')) desc = `[Metropol Yükleme] ${desc}`;
   } else if (type === 'gider' && payMethod === 'metropol') {
     deductMetropolBalance(amount);
+    if (!desc.includes('[Metropol')) desc = `[Metropol] ${desc}`;
   }
 
   financeData.push({ id: uid(), type, amount, catId: cat, desc, date, paymentMethod: payMethod, createdAt: Date.now() });
   saveFinance();
   closeAddTrans();
-  toast((type==='gelir'?'💚 Gelir':'🔴 Gider') + ' kaydedildi!','ok');
+  const toastMsg = payMethod === 'metropol'
+    ? (type === 'gelir' ? `🍽️ ${fmt(amount)} ₺ Metropol bakiyenize eklendi!` : `🍽️ ${fmt(amount)} ₺ yalnızca Metropol bakiyenizden düşüldü!`)
+    : ((type==='gelir'?'💚 Gelir':'🔴 Gider') + ' kaydedildi!');
+  toast(toastMsg,'ok');
   if (currentFinTab==='dash')  renderFinDash();
   if (currentFinTab==='trans') renderFinTrans();
   if (currentFinTab==='month') renderFinMonth();
+  if (typeof updateHomeSummary === 'function') updateHomeSummary();
+  if (typeof renderInvest === 'function') renderInvest();
 }
 
 function openTransDet(id) {
@@ -7726,24 +7759,24 @@ function openTransDet(id) {
   if (!t) return;
   const allCats = [...FIN_CATS.gelir,...FIN_CATS.gider];
   const cat  = allCats.find(c=>c.id===t.catId) || {label:'❓ '+t.catId};
-  const isMetroLoad = t.type === 'gelir' && (t.paymentMethod === 'metropol' || t.catId === 'yemek-gelir');
-  const isMetroExpense = t.type === 'gider' && t.paymentMethod === 'metropol';
+  const isMetroLoad = t.type === 'gelir' && isMetropolTransaction(t);
+  const isMetroExpense = t.type === 'gider' && isMetropolTransaction(t);
   const isCashInflow = t.type === 'gelir_net' || (t.desc && t.desc.includes('[Hisse Satışı - Nakite Çevrildi]'));
   const isIncome = t.type === 'gelir' || isCashInflow;
   const sign = isIncome ? '+' : '-';
-  const col  = isMetroLoad ? 'var(--amber)' : (isIncome ? 'var(--ok)' : 'var(--err)');
+  const col  = (isMetroLoad || isMetroExpense) ? 'var(--amber)' : (isIncome ? 'var(--ok)' : 'var(--err)');
   
   let payLabel = '💵 Nakit';
   if (t.paymentMethod === 'kredi_karti') payLabel = '💳 Kredi Kartı';
-  if (t.paymentMethod === 'metropol')    payLabel = '🍽️ Metropol Kart';
+  if (isMetropolTransaction(t))          payLabel = '🍽️ Metropol Kart';
 
   let typeBadgeHtml = `<span style="color:${col};font-weight:700">${isIncome ? '💚 GELİR' : '🔴 GİDER'}</span>`;
   if (isCashInflow) {
     typeBadgeHtml = `<span style="color:var(--ok);font-weight:700">💵 NAKİT GİRİŞİ (Varlık Satışı - Nakite Çevrildi)</span>`;
   } else if (isMetroLoad) {
-    typeBadgeHtml = `<span style="color:var(--amber);font-weight:700">🍽️ METROPOL YÜKLEMESİ (Yemek Ücreti - Toplam Gelir'e Eklenmez)</span>`;
+    typeBadgeHtml = `<span style="color:var(--amber);font-weight:700">🍽️ METROPOL YÜKLEMESİ (Yalnızca Metropol Bakiyesine Eklenir)</span>`;
   } else if (isMetroExpense) {
-    typeBadgeHtml = `<span style="color:var(--err);font-weight:700">🔴 GİDER (Metropol Cüzdanından Harcandı - Toplam Gidere Dahildir)</span>`;
+    typeBadgeHtml = `<span style="color:var(--amber);font-weight:700">🍽️ METROPOL HARCAMASI (Yalnızca Metropol Bakiyesinden Düşer - Nakiti Etkilemez)</span>`;
   }
 
   document.getElementById('transDetTitle').textContent = isCashInflow ? '💵 Varlık Satışı (Nakit Girişi)' : (isMetroLoad ? '🍽️ Metropol Yüklemesi' : cat.label);
@@ -7752,8 +7785,8 @@ function openTransDet(id) {
       <div style="font-size:50px">${cat.label.split(' ')[0]}</div>
       <div style="font-size:34px;font-weight:800;color:${col};margin-top:8px">${sign}${fmt(t.amount)} ₺</div>
       ${isCashInflow ? '<div style="font-size:12px;color:var(--ok);margin-top:4px">Varlık Satışı · Nakit Bakiyeye Aktarılmıştır</div>' : ''}
-      ${isMetroLoad ? '<div style="font-size:12px;color:var(--amber);margin-top:4px">Yemek Ücreti · Toplam Gelire Eklenmez</div>' : ''}
-      ${isMetroExpense ? '<div style="font-size:12px;color:var(--txt3);margin-top:4px">Yemek Harcaması · Toplam Gidere Dahildir</div>' : ''}
+      ${isMetroLoad ? '<div style="font-size:12px;color:var(--amber);margin-top:4px">Yemek Ücreti · Nakit Bakiyeyi Etkilemez</div>' : ''}
+      ${isMetroExpense ? '<div style="font-size:12px;color:var(--amber);margin-top:4px">Yemek Harcaması · Yalnızca Metropol Bakiyesinden Düşüldü (Nakiti Etkilemez)</div>' : ''}
      </div>
      <div class="dl"><span>Tür</span>${typeBadgeHtml}</div>
      <div class="dl"><span>Ödeme Yöntemi</span><span style="font-weight:700">${payLabel}</span></div>
@@ -8260,15 +8293,20 @@ async function sbPullUserData(username) {
     ]);
 
     if (!finRes.error && Array.isArray(finRes.data) && finRes.data.length > 0) {
-      financeData = finRes.data.map(d => ({
-        id: d.id,
-        type: d.type,
-        catId: d.category,
-        desc: d.title,
-        amount: Number(d.amount),
-        date: d.date,
-        createdAt: d.created_at ? new Date(d.created_at).getTime() : Date.now()
-      }));
+      financeData = finRes.data.map(d => {
+        const titleStr = d.title || '';
+        const inferredPay = d.payment_method || ((titleStr.includes('[Metropol') || d.category === 'yemek-gelir') ? 'metropol' : 'nakit');
+        return {
+          id: d.id,
+          type: d.type,
+          catId: d.category,
+          desc: titleStr,
+          amount: Number(d.amount),
+          date: d.date,
+          paymentMethod: inferredPay,
+          createdAt: d.created_at ? new Date(d.created_at).getTime() : Date.now()
+        };
+      });
       localStorage.setItem(getUserScopedKey(FSK), JSON.stringify(financeData));
       localStorage.setItem(FSK, JSON.stringify(financeData));
     }
