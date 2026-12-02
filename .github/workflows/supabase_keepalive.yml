@@ -1,0 +1,35 @@
+name: Supabase Keep-Alive Ping
+
+on:
+  schedule:
+    - cron: '0 6 */3 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase REST API to Prevent 7-Day Free Tier Pause
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY || secrets.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_KEY" ]; then
+            echo "SUPABASE_URL veya SUPABASE_KEY secret tanımlı değil, ping atlanıyor."
+            exit 0
+          fi
+          URL="${SUPABASE_URL%/}/rest/v1/mt_users?select=username&limit=1"
+          HTTP_CODE=$(curl -sS -o /tmp/sb_ping.json -w "%{http_code}" "$URL" \
+            -H "apikey: $SUPABASE_KEY" \
+            -H "Authorization: Bearer $SUPABASE_KEY")
+          echo "Supabase Keep-Alive HTTP durum kodu: $HTTP_CODE"
+          if [ "$HTTP_CODE" -ge 200 ] && [ "$HTTP_CODE" -lt 300 ]; then
+            echo "Supabase aktif tutuldu."
+          else
+            echo "Uyarı: Supabase yanıt kodu $HTTP_CODE (Proje duraklatılmış olabilir)."
+            cat /tmp/sb_ping.json || true
+            exit 1
+          fi

@@ -646,8 +646,8 @@
           <div id="admEnvBadge" style="display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:20px;font-size:11.5px;font-weight:700;margin-bottom:10px;margin-left:6px;border:1px solid rgba(245,158,11,0.3);background:rgba(245,158,11,0.12);color:#f59e0b">
             🧪 TEST / LOCAL
           </div>
-          <div style="display:inline-flex;align-items:center;gap:6px;background:rgba(16,185,129,0.15);color:var(--ok);border:1px solid rgba(16,185,129,0.3);padding:4px 12px;border-radius:20px;font-size:11.5px;font-weight:700;margin-bottom:10px;margin-left:6px">
-            <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok)"></span> CANLI AKIŞ (5sn)
+          <div id="admCloudStatusBadge" style="display:inline-flex;align-items:center;gap:6px;background:rgba(16,185,129,0.15);color:var(--ok);border:1px solid rgba(16,185,129,0.3);padding:4px 12px;border-radius:20px;font-size:11.5px;font-weight:700;margin-bottom:10px;margin-left:6px">
+            <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok)"></span> BULUT BAĞLANTISI KONTROL EDİLİYOR…
           </div>
           <h1 style="font-size:24px;font-weight:800;letter-spacing:-0.5px;margin-bottom:6px">Yönetici Kontrol Merkezi</h1>
           <p style="font-size:13.5px;color:var(--txt2);max-width:540px;line-height:1.6">
@@ -726,6 +726,9 @@
               🧹 Test Verilerini Temizle
             </button>
           </div>
+        </div>
+        <div id="admCloudOfflineBanner" style="display:none;background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.35);color:#fca5a5;border-radius:12px;padding:12px 14px;margin-bottom:14px;font-size:12.5px;line-height:1.55;">
+          <strong>⚠️ Bulut Veritabanına (Supabase) Ulaşılamadı:</strong> Verileriniz silinmemiştir; Supabase ücretsiz planında 7 gün hareketsizlik sonrası proje uyku moduna (Paused) alınmış olabilir. Şu anda yalnızca bu cihazdaki yerel önbellek görüntülenmektedir. Supabase panelinizden projenizi <strong>Restore</strong> ettiğinizde tüm kullanıcılar otomatik olarak geri gelecektir.
         </div>
         <div id="admUsersTableWrap" class="admin-table-wrap" style="overflow-x:auto"></div>
       </div>
@@ -8256,7 +8259,7 @@ async function sbPullUserData(username) {
       sb.from('mt_app_state').select('*').eq('username', dbUser).maybeSingle()
     ]);
 
-    if (finRes.data && finRes.data.length > 0) {
+    if (!finRes.error && Array.isArray(finRes.data) && finRes.data.length > 0) {
       financeData = finRes.data.map(d => ({
         id: d.id,
         type: d.type,
@@ -8268,12 +8271,9 @@ async function sbPullUserData(username) {
       }));
       localStorage.setItem(getUserScopedKey(FSK), JSON.stringify(financeData));
       localStorage.setItem(FSK, JSON.stringify(financeData));
-    } else {
-      financeData = [];
-      localStorage.setItem(getUserScopedKey(FSK), JSON.stringify([]));
     }
 
-    if (invRes.data && invRes.data.length > 0) {
+    if (!invRes.error && Array.isArray(invRes.data) && invRes.data.length > 0) {
       investData = invRes.data.map(d => normalizeInvestItem({
         id: d.id,
         symbol: d.symbol,
@@ -8287,12 +8287,9 @@ async function sbPullUserData(username) {
         date: d.date
       }));
       localStorage.setItem(getUserScopedKey(SIK), JSON.stringify(investData));
-    } else {
-      investData = [];
-      localStorage.setItem(getUserScopedKey(SIK), JSON.stringify([]));
     }
 
-    if (billRes.data && billRes.data.length > 0) {
+    if (!billRes.error && Array.isArray(billRes.data) && billRes.data.length > 0) {
       billsData = billRes.data.map(d => ({
         id: d.id,
         title: d.title,
@@ -8303,12 +8300,9 @@ async function sbPullUserData(username) {
       }));
       localStorage.setItem(getUserScopedKey(SBK), JSON.stringify(billsData));
       localStorage.setItem(SBK, JSON.stringify(billsData));
-    } else {
-      billsData = [];
-      localStorage.setItem(getUserScopedKey(SBK), JSON.stringify([]));
     }
 
-    if (prodRes.data && prodRes.data.length > 0) {
+    if (!prodRes.error && Array.isArray(prodRes.data) && prodRes.data.length > 0) {
       products = prodRes.data.map(d => ({
         id: d.id,
         name: d.name,
@@ -8320,9 +8314,6 @@ async function sbPullUserData(username) {
       }));
       localStorage.setItem(getUserScopedKey(SK), JSON.stringify(products));
       localStorage.setItem(SK, JSON.stringify(products));
-    } else {
-      products = [];
-      localStorage.setItem(getUserScopedKey(SK), JSON.stringify([]));
     }
 
     if (appRes.data) {
@@ -8587,6 +8578,27 @@ async function sbDeleteUserFromCloud(username) {
 let isSbAdminSyncing = false;
 let adminRealtimeSubscribed = false;
 
+function updateAdminCloudStatusUI(isOnline) {
+  const badge = document.getElementById('admCloudStatusBadge');
+  const banner = document.getElementById('admCloudOfflineBanner');
+  if (badge) {
+    if (isOnline) {
+      badge.style.background = 'rgba(16,185,129,0.15)';
+      badge.style.color = 'var(--ok)';
+      badge.style.borderColor = 'rgba(16,185,129,0.3)';
+      badge.innerHTML = '<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok)"></span> BULUT BAĞLI (CANLI AKIŞ)';
+    } else {
+      badge.style.background = 'rgba(239,68,68,0.15)';
+      badge.style.color = '#fca5a5';
+      badge.style.borderColor = 'rgba(239,68,68,0.35)';
+      badge.innerHTML = '<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#ef4444"></span> BULUT ÇEVRİMDIŞI (YEREL MOD)';
+    }
+  }
+  if (banner) {
+    banner.style.display = isOnline ? 'none' : 'block';
+  }
+}
+
 async function sbSyncAdminDashboard() {
   if (isSbAdminSyncing) return;
   isSbAdminSyncing = true;
@@ -8595,9 +8607,11 @@ async function sbSyncAdminDashboard() {
       sbSubscribeAdminRealtime();
     }
     const [cloudUsers, cloudLogs] = await Promise.all([
-      sbFetchUsersFromCloud(),
-      sbFetchAuditLogsFromCloud(100)
+      withPromiseTimeout(sbFetchUsersFromCloud(), 5000, null),
+      withPromiseTimeout(sbFetchAuditLogsFromCloud(100), 5000, null)
     ]);
+
+    updateAdminCloudStatusUI(Array.isArray(cloudUsers));
 
     if (cloudUsers && Array.isArray(cloudUsers) && cloudUsers.length > 0) {
       if (typeof loadUsers === 'function') loadUsers();
