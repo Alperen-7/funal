@@ -796,6 +796,11 @@
         <datalist id="brandDl"></datalist>
       </div>
       <div class="fg">
+        <label for="pWeight">Gramaj / Miktar (opsiyonel)</label>
+        <input id="pWeight" type="text" placeholder="ör: 500 g, 1 kg, 1 L, 250 ml, 6'lı…" autocomplete="off" list="weightDl" />
+        <datalist id="weightDl"></datalist>
+      </div>
+      <div class="fg">
         <label for="pMarket">Market *</label>
         <input id="pMarket" type="text" placeholder="ör: Migros, BİM, A101…" required autocomplete="off" list="mktDl" />
         <datalist id="mktDl"></datalist>
@@ -1179,6 +1184,20 @@
       </div>
     </div>
   </div>
+</div>
+
+<div class="photo-zoom-ov" id="photoZoomOv" onclick="if(event.target===this)closePhotoZoom()">
+  <div class="photo-zoom-bar">
+    <div class="photo-zoom-title" id="photoZoomTitle">Ürün Fotoğrafı</div>
+    <div class="photo-zoom-actions">
+      <button type="button" class="photo-zoom-btn" id="photoZoomToggleBtn" onclick="togglePhotoZoomScale()" title="Yakınlaştır / Uzaklaştır">🔍 2x</button>
+      <button type="button" class="photo-zoom-btn photo-zoom-close" onclick="closePhotoZoom()" title="Kapat">✕</button>
+    </div>
+  </div>
+  <div class="photo-zoom-stage" id="photoZoomStage" onclick="if(event.target===this)closePhotoZoom()">
+    <img id="photoZoomImg" src="" alt="Büyütülmüş Ürün Fotoğrafı" onclick="togglePhotoZoomScale()" />
+  </div>
+  <div class="photo-zoom-hint">Yakınlaştırmak için fotoğrafa dokunun · Kapatmak için dışarıya dokunun</div>
 </div>
 
 <div class="ov" id="userSettingsOv" onclick="ovClick(event,'userSettingsOv',closeUserSettingsModal)">
@@ -4818,7 +4837,7 @@ function switchTab(t) {
   if(t==='compare') initCompare();
 }
 
-function renderAll() { updateSB(); applyFilters(); updateMktFilter(); updateMktDl(); updateBrandDl(); }
+function renderAll() { updateSB(); applyFilters(); updateMktFilter(); updateMktDl(); updateBrandDl(); updateWeightDl(); }
 
 function updateSB() {
   document.getElementById('sTotalRec').textContent = products.length;
@@ -4847,13 +4866,22 @@ function updateBrandDl() {
   const brands = [...new Set(products.map(p => (p.brand || '').trim()).filter(Boolean))].sort();
   brands.forEach(b => { const o = document.createElement('option'); o.value = b; dl.appendChild(o); });
 }
+function updateWeightDl() {
+  const dl = document.getElementById('weightDl');
+  if (!dl) return;
+  dl.innerHTML = '';
+  const defaults = ['100 g', '200 g', '250 g', '500 g', '750 g', '1 kg', '200 ml', '500 ml', '1 L', '1.5 L'];
+  const saved = products.map(p => (p.weight || '').trim()).filter(Boolean);
+  const all = [...new Set([...saved, ...defaults])];
+  all.forEach(w => { const o = document.createElement('option'); o.value = w; dl.appendChild(o); });
+}
 
 function applyFilters() {
   const q   = document.getElementById('searchInput').value.trim().toLowerCase();
   const mkt = document.getElementById('mktFilter').value;
   const catF = (document.getElementById('catFilter') ? document.getElementById('catFilter').value : '');
   const srt = document.getElementById('sortFilter').value;
-  let list = products.filter(p=>(!q||p.name.toLowerCase().includes(q)||p.market.toLowerCase().includes(q)||(p.brand&&p.brand.toLowerCase().includes(q)))&&(!mkt||p.market.trim()===mkt)&&(!catF||p.category===catF));
+  let list = products.filter(p=>(!q||p.name.toLowerCase().includes(q)||p.market.toLowerCase().includes(q)||(p.brand&&p.brand.toLowerCase().includes(q))||(p.weight&&p.weight.toLowerCase().includes(q)))&&(!mkt||p.market.trim()===mkt)&&(!catF||p.category===catF));
   list.sort((a,b)=>{
     if(srt==='date-desc') return new Date(b.date)-new Date(a.date);
     if(srt==='date-asc')  return new Date(a.date)-new Date(b.date);
@@ -4929,13 +4957,13 @@ function renderGrid(list) {
       ${badge}
       ${isLatest ? '<div class="pb-latest">⚡ En Son Güncel</div>' : ''}
       <div class="lock-b" title="Kayıt Kilitli">🔒</div>
-      ${p.img ? `<img class="ci" src="${p.img}" alt="${x(p.name)}" loading="lazy">` : `<div class="ci-ph">${e}</div>`}
+      ${p.img ? `<div class="ci-wrap" onclick="event.stopPropagation();openPhotoZoom('${p.id}')" title="Fotoğrafı büyütmek için tıklayın"><img class="ci" src="${p.img}" alt="${x(p.name)}" loading="lazy"><span class="ci-zoom-pill">🔍</span></div>` : `<div class="ci-ph">${e}</div>`}
       <div class="cb">
         <div class="ct">
           <div class="cn">${x(p.name)}</div>
           ${p.category ? `<div class="cc" title="${x(p.category)}">${e}</div>` : ''}
         </div>
-        ${p.brand ? `<div class="c-brand">🏷️ ${x(p.brand)}</div>` : ''}
+        ${(p.brand || p.weight) ? `<div class="c-meta-tags">${p.brand ? `<div class="c-brand">🏷️ ${x(p.brand)}</div>` : ''}${p.weight ? `<div class="c-weight">⚖️ ${x(p.weight)}</div>` : ''}</div>` : ''}
         <div class="cm">
           <div class="mdot" style="background:${c}"></div>
           <span>${x(p.market)}</span>
@@ -5022,7 +5050,7 @@ function renderCmpRecords() {
     return `<div class="cmp-rec ${best?'best':worst?'worst':''}">
       <div class="cmp-rec-dot" style="background:${c}"></div>
       <div class="cmp-rec-info">
-        <div class="cmp-rec-mkt">${x(p.market)}${p.brand ? ` <span style="font-size:11px;color:var(--txt3);font-weight:normal">(${x(p.brand)})</span>` : ''}</div>
+        <div class="cmp-rec-mkt">${x(p.market)}${p.brand ? ` <span style="font-size:11px;color:var(--txt3);font-weight:normal">(${x(p.brand)})</span>` : ''}${p.weight ? ` <span style="font-size:11px;color:var(--cyan);font-weight:600">· ${x(p.weight)}</span>` : ''}</div>
         <div class="cmp-rec-date">📅 ${fmtD(p.date)}</div>
         <div class="cmp-rec-bar"><div class="cmp-rec-bfill" style="width:${w}%;background:${c}"></div></div>
       </div>
@@ -5065,9 +5093,10 @@ function saveFromCompare() {
   const name  = cmpCurrentName.trim();
   if(!name||!mkt||isNaN(price)||price<0){ toast('Market ve fiyat alanlarını doldurun!','err'); return; }
   const today = new Date().toISOString().split('T')[0];
-  const existingProd = products.find(p => p.name.trim().toLowerCase() === name.toLowerCase() && p.brand);
-  const brand = existingProd ? existingProd.brand : '';
-  products.unshift({ id:uid(), name, brand, market:mkt, price, date:today, category:'', note:'', img:null, createdAt:new Date().toISOString() });
+  const existingProd = products.find(p => p.name.trim().toLowerCase() === name.toLowerCase() && (p.brand || p.weight));
+  const brand = existingProd ? (existingProd.brand || '') : '';
+  const weight = existingProd ? (existingProd.weight || '') : '';
+  products.unshift({ id:uid(), name, brand, weight, market:mkt, price, date:today, category:'', note:'', img:null, createdAt:new Date().toISOString() });
   save(); renderAll(); renderCmpRecords();
   document.getElementById('cmpMkt').value='';
   document.getElementById('cmpPrice').value='';
@@ -5112,6 +5141,7 @@ function openAdd(prefill={}) {
   document.getElementById('addOv').classList.add('open');
   if(prefill.name)   document.getElementById('pName').value   = prefill.name;
   if(prefill.brand)  document.getElementById('pBrand').value  = prefill.brand;
+  if(prefill.weight && document.getElementById('pWeight')) document.getElementById('pWeight').value = prefill.weight;
   if(prefill.price)  document.getElementById('pPrice').value  = prefill.price;
   if(prefill.market) document.getElementById('pMarket').value = prefill.market;
   setAddPay('kredi_karti');
@@ -5121,6 +5151,7 @@ function closeAdd() { document.getElementById('addOv').classList.remove('open');
 function resetAddForm() {
   document.getElementById('addForm').reset(); imgB64=null;
   if(document.getElementById('pBrand')) document.getElementById('pBrand').value = '';
+  if(document.getElementById('pWeight')) document.getElementById('pWeight').value = '';
   document.getElementById('pImg').value = '';
   document.getElementById('imgPreview').src = '';
   document.getElementById('imgPreview').style.display='none';
@@ -5145,6 +5176,7 @@ function pickAC(name) {
   const last=[...products].reverse().find(p=>p.name.trim().toLowerCase()===name.toLowerCase());
   if(last&&last.category) document.getElementById('pCat').value=last.category;
   if(last&&last.brand&&document.getElementById('pBrand')&&!document.getElementById('pBrand').value) document.getElementById('pBrand').value=last.brand;
+  if(last&&last.weight&&document.getElementById('pWeight')&&!document.getElementById('pWeight').value) document.getElementById('pWeight').value=last.weight;
 }
 
 function compressImage(file, maxWidth = 480, maxHeight = 480, quality = 0.72) {
@@ -5495,7 +5527,7 @@ function applyCroppedImage() {
   sw = Math.max(10, Math.min(sw, natW - sx));
   sh = Math.max(10, Math.min(sh, natH - sy));
 
-  const maxOut = 480;
+  const maxOut = 720;
   let dw = sw, dh = sh;
   if (dw > maxOut || dh > maxOut) {
     if (dw > dh) {
@@ -5536,23 +5568,19 @@ function applyCroppedImage() {
     closeCropModal();
     toast('✓ Fotoğraf alanı seçildi ve eklendi.', 'ok');
   } else if (cropState.targetType === 'product') {
-    const p = products.find(x => x.id === cropState.targetProdId);
+    const p = products.find(x => String(x.id) === String(cropState.targetProdId));
     if (!p) {
       toast('Ürün bulunamadı!', 'err');
       closeCropModal();
       return;
     }
-    if (p.img) {
-      toast('Bu ürünün zaten fotoğrafı var ve değiştirilemez!', 'err');
-      closeCropModal();
-      return;
-    }
+    const hadPhoto = Boolean(p.img);
     p.img = croppedB64;
     save();
     renderAll();
     openDet(p.id);
     closeCropModal();
-    toast(`✓ "${p.name}" ürününe fotoğraf başarıyla eklendi!`, 'ok');
+    toast(hadPhoto ? `✓ "${p.name}" ürününün fotoğrafı güncellendi!` : `✓ "${p.name}" ürününe fotoğraf başarıyla eklendi!`, 'ok');
   }
 }
 
@@ -5570,13 +5598,9 @@ function closeCropModal() {
 }
 
 function openAttachPhotoModal(prodId) {
-  const p = products.find(x => x.id === prodId);
+  const p = products.find(x => String(x.id) === String(prodId));
   if (!p) return;
-  if (p.img) {
-    toast('Bu ürünün fotoğrafı zaten mevcuttur ve değiştirilemez.', 'err');
-    return;
-  }
-  attachingProductId = prodId;
+  attachingProductId = p.id;
   const inp = document.getElementById('pAttachImgInput');
   if (inp) {
     inp.value = '';
@@ -5588,13 +5612,59 @@ function handleAttachImg(e) {
   const f = e.target.files && e.target.files[0];
   if (!f || !attachingProductId) return;
   const prodId = attachingProductId;
-  const p = products.find(x => x.id === prodId);
+  const p = products.find(x => String(x.id) === String(prodId));
   if (!p) return;
-  if (p.img) {
-    toast('Bu ürünün fotoğrafı zaten mevcuttur ve değiştirilemez.', 'err');
-    return;
+  openCropModal(f, 'product', p.id);
+}
+
+function removeProductPhoto(prodId) {
+  const p = products.find(x => String(x.id) === String(prodId));
+  if (!p || !p.img) return;
+  if (!confirm(`"${p.name}" ürününün fotoğrafı kaldırılsın mı?`)) return;
+  p.img = null;
+  save();
+  renderAll();
+  openDet(p.id);
+  toast('✓ Ürün fotoğrafı kaldırıldı.', 'ok');
+}
+
+let photoZoomedIn = false;
+function openPhotoZoom(prodId) {
+  const p = products.find(x => String(x.id) === String(prodId));
+  if (!p || !p.img) return;
+  const ov = document.getElementById('photoZoomOv');
+  const imgEl = document.getElementById('photoZoomImg');
+  const titleEl = document.getElementById('photoZoomTitle');
+  const btnEl = document.getElementById('photoZoomToggleBtn');
+  if (!ov || !imgEl) return;
+  photoZoomedIn = false;
+  imgEl.src = p.img;
+  imgEl.alt = p.name || 'Ürün Fotoğrafı';
+  imgEl.classList.remove('zoomed');
+  if (btnEl) btnEl.textContent = '🔍 2x';
+  if (titleEl) {
+    const meta = [p.brand, p.weight].filter(Boolean).join(' · ');
+    titleEl.textContent = meta ? `${p.name} (${meta})` : p.name;
   }
-  openCropModal(f, 'product', prodId);
+  ov.classList.add('open');
+}
+
+function togglePhotoZoomScale() {
+  const imgEl = document.getElementById('photoZoomImg');
+  const btnEl = document.getElementById('photoZoomToggleBtn');
+  if (!imgEl) return;
+  photoZoomedIn = !photoZoomedIn;
+  if (photoZoomedIn) imgEl.classList.add('zoomed');
+  else imgEl.classList.remove('zoomed');
+  if (btnEl) btnEl.textContent = photoZoomedIn ? '🔎 1x' : '🔍 2x';
+}
+
+function closePhotoZoom() {
+  const ov = document.getElementById('photoZoomOv');
+  const imgEl = document.getElementById('photoZoomImg');
+  if (ov) ov.classList.remove('open');
+  if (imgEl) imgEl.classList.remove('zoomed');
+  photoZoomedIn = false;
 }
 
 async function handleImg(e) {
@@ -5620,6 +5690,7 @@ function submitProduct(e) {
   e.preventDefault();
   const name=document.getElementById('pName').value.trim(), market=document.getElementById('pMarket').value.trim();
   const brand=document.getElementById('pBrand')?document.getElementById('pBrand').value.trim():'';
+  const weight=document.getElementById('pWeight')?document.getElementById('pWeight').value.trim():'';
   const price=parseFloat(document.getElementById('pPrice').value), date=document.getElementById('pDate').value;
   const cat=document.getElementById('pCat').value, note=document.getElementById('pNote').value.trim();
   if(!name||!brand||!market||isNaN(price)||price<0||!date){toast('Lütfen Marka dahil tüm zorunlu alanları doldurun!','err');return;}
@@ -5630,7 +5701,8 @@ function submitProduct(e) {
   let createdFinId = null;
 
   if (syncFinance && price > 0) {
-    const brandSuffix = brand ? ` (${brand})` : '';
+    const metaLabel = [brand, weight].filter(Boolean).join(' · ');
+    const brandSuffix = metaLabel ? ` (${metaLabel})` : '';
     if (payMethod === 'metropol') {
       deductMetropolBalance(price);
       createdFinId = addFinanceTransaction({
@@ -5674,6 +5746,7 @@ function submitProduct(e) {
     id: prodId,
     name,
     brand,
+    weight,
     market,
     price,
     date,
@@ -6582,7 +6655,12 @@ function openDet(id) {
   }
 
   const photoSection = p.img
-    ? `<div style="position:relative"><img class="di" src="${p.img}" alt="${x(p.name)}"><div style="position:absolute;bottom:8px;right:8px;background:rgba(0,0,0,0.65);font-size:11px;color:var(--txt2);padding:2px 8px;border-radius:6px;pointer-events:none;">🔒 Fotoğraf Kilitli</div></div>`
+    ? `<div class="di-wrap" onclick="openPhotoZoom('${p.id}')" title="Fotoğrafı büyütmek için tıklayın"><img class="di" src="${p.img}" alt="${x(p.name)}"><div class="di-zoom-badge">🔍 Büyüt</div></div>
+       <div class="di-photo-actions">
+         <button type="button" class="btn-sec" onclick="openPhotoZoom('${p.id}')">🔍 Büyüt</button>
+         <button type="button" class="btn-sec" onclick="openAttachPhotoModal('${p.id}')">📷 Değiştir</button>
+         <button type="button" class="btn-sec di-btn-rm" onclick="removeProductPhoto('${p.id}')">🗑 Kaldır</button>
+       </div>`
     : `<div class="di-ph" style="cursor:pointer;flex-direction:column;gap:6px;" onclick="openAttachPhotoModal('${p.id}')" title="Fotoğraf Eklemek İçin Tıklayın"><div style="font-size:36px">${e}</div><span style="font-size:12px;color:var(--pri-light);font-weight:600;">📷 Fotoğraf Ekle</span><span style="font-size:10.5px;color:var(--txt3);">Kare veya dikdörtgen kırparak ekleyin</span></div>
        <button type="button" class="btn-sec" style="width:100%;margin-top:4px;margin-bottom:12px;display:flex;align-items:center;justify-content:center;gap:8px;border-color:var(--pri);color:var(--pri-light);" onclick="openAttachPhotoModal('${p.id}')">📷 Ürüne Fotoğraf Ekle</button>`;
 
@@ -6592,6 +6670,7 @@ function openDet(id) {
     <div class="dp">${fmt(p.price)}<span class="tl">₺</span></div>
     <div class="dl"><span>🏪 Market</span><span style="display:flex;align-items:center;gap:6px"><span style="width:7px;height:7px;border-radius:50%;background:${c};display:inline-block"></span>${x(p.market)}</span></div>
     ${p.brand?`<div class="dl"><span>🏷️ Marka</span><span style="font-weight:600;color:var(--txt)">${x(p.brand)}</span></div>`:''}
+    ${p.weight?`<div class="dl"><span>⚖️ Gramaj / Miktar</span><span style="font-weight:600;color:var(--cyan)">${x(p.weight)}</span></div>`:''}
     <div class="dl"><span>📅 Tarih</span><span>${fmtD(p.date)}</span></div>
     ${p.category?`<div class="dl"><span>🏷️ Kategori</span><span>${e} ${x(p.category)}</span></div>`:''}
     ${p.note?`<div class="dl"><span>📝 Not</span><span style="max-width:60%;text-align:right">${x(p.note)}</span></div>`:''}
@@ -6758,7 +6837,7 @@ function x(s)   { return String(s == null ? '' : s).replace(/&/g,'&amp;').replac
 function xa(s)  { return String(s == null ? '' : s).replace(/\\/g,"\\\\").replace(/'/g,"\\'").replace(/"/g,'&quot;').replace(/`/g,'\\`'); }
 
 document.addEventListener('keydown', e=>{
-  if(e.key==='Escape'){ closeAdd();closeOCR();closeDet();closeDelProdConfirm(); }
+  if(e.key==='Escape'){ closePhotoZoom();closeAdd();closeOCR();closeDet();closeDelProdConfirm(); }
   if((e.ctrlKey||e.metaKey)&&e.key==='n'){ e.preventDefault(); openAdd(); }
 });
 
@@ -8391,6 +8470,7 @@ async function sbPullUserData(username) {
         id: d.id,
         name: d.name,
         brand: d.brand || '',
+        weight: d.weight || '',
         category: d.category,
         price: Number(d.price),
         market: d.market,
@@ -8489,12 +8569,13 @@ async function sbPushExistingProducts(username) {
       image_url: p.img || ''
     };
     if (p.brand) row.brand = p.brand;
+    if (p.weight) row.weight = p.weight;
     return row;
   });
   try {
     const { error } = await sb.from('mt_products').upsert(rows);
-    if (error && error.message && error.message.includes('brand')) {
-      const fallbackRows = rows.map(({ brand, ...rest }) => rest);
+    if (error && error.message && (error.message.includes('brand') || error.message.includes('weight'))) {
+      const fallbackRows = rows.map(({ brand, weight, ...rest }) => rest);
       await sb.from('mt_products').upsert(fallbackRows);
     }
   } catch(e) {}
