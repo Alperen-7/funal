@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#080b12" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>MyTakip – Market & Gelir/Gider</title>
@@ -13,7 +14,7 @@
   <script src="runtime-config.js"></script>
   <script src="mobile.js"></script>
   <script src="bist_stocks.js"></script>
-  <script src="https://unpkg.com/tesseract.js@4/dist/tesseract.min.js"></script>
+  <script defer src="https://unpkg.com/tesseract.js@4/dist/tesseract.min.js"></script>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -2192,102 +2193,189 @@ function showAuthView(viewName) {
   }
 }
 
+let isLoginInFlight = false;
+
+function setLoginBtnState(loading) {
+  const btn = document.querySelector('#authViewLogin .btn-auth');
+  if (!btn) return;
+  if (loading) {
+    if (!btn.dataset.origText) btn.dataset.origText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Giriş yapılıyor…';
+  } else {
+    btn.disabled = false;
+    btn.textContent = btn.dataset.origText || 'Giriş Yap →';
+  }
+}
+
+function showLoginError(errEl, errMsg, text, clearPin = false) {
+  if (errEl) {
+    errEl.classList.add('show');
+    if (errMsg) errMsg.textContent = text;
+  }
+  if (typeof toast === 'function') toast(text, 'err');
+  if (clearPin) {
+    const pinEl = document.getElementById('authPin');
+    if (pinEl) {
+      pinEl.value = '';
+      try { pinEl.focus(); } catch(e) {}
+    }
+  }
+}
+
+function withPromiseTimeout(promise, ms, fallbackValue) {
+  let timer = null;
+  const timeoutPromise = new Promise(resolve => {
+    timer = setTimeout(() => resolve(fallbackValue), ms);
+  });
+  return Promise.race([
+    Promise.resolve(promise).catch(() => fallbackValue),
+    timeoutPromise
+  ]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
+
+function normalizeAuthUsername(raw) {
+  return String(raw || '').trim().replace(/İ/g, 'i').replace(/I/g, 'i').toLowerCase();
+}
+
 function handlePinAutoSubmit(inputEl) {
   inputEl.value = inputEl.value.replace(/[^0-9]/g, '').slice(0, 6);
-  if (inputEl.value.length === 6) {
+  const userEl = document.getElementById('authUsername');
+  if (inputEl.value.length === 6 && userEl && userEl.value.trim() && !isLoginInFlight) {
     handleLogin(null);
   }
 }
 
 function completeSuccessfulLogin(user, errEl) {
+  isLoginInFlight = false;
+  setLoginBtnState(false);
   if (errEl) errEl.classList.remove('show');
   const token = generateSessionToken(user.username, user.pinHash);
   localStorage.setItem(AUTH_KEY, user.username);
   localStorage.setItem(SESSION_KEY, token);
   localStorage.setItem(LAST_ACTIVITY_KEY, String(Date.now()));
   try { if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem('mt_admin_backup_prompted'); } catch(e) {}
-  clearAllAuthInputs(); 
-  recordLoginLog(user.username, 'success', 'Oturum başarıyla açıldı');
-  if (typeof sbClaimActiveSession === 'function') sbClaimActiveSession(user.username);
+  try { clearAllAuthInputs(); } catch(e) {}
+  try { recordLoginLog(user.username, 'success', 'Oturum başarıyla açıldı'); } catch(e) {}
+  try { if (typeof sbClaimActiveSession === 'function') sbClaimActiveSession(user.username); } catch(e) {}
   currentApp = 'home';
   checkAuth();
   toast(`✓ Hoş geldiniz, ${formatUserName(user.username)}!`, 'ok');
 }
 
 function handleLogin(e) {
-  if (e) e.preventDefault();
-  loadUsers();
-  const u = (document.getElementById('authUsername').value || '').trim().toLowerCase();
-  const pin = (document.getElementById('authPin').value || '').trim();
+  if (e && typeof e.preventDefault === 'function') e.preventDefault();
+  if (isLoginInFlight) return;
+
   const errEl = document.getElementById('authError');
   const errMsg = document.getElementById('authErrorMsg');
 
-  if (!u) {
-    if (errEl) { errEl.classList.add('show'); errMsg.textContent = 'Lütfen kullanıcı adınızı girin.'; }
-    return;
-  }
-  if (pin.length !== 6 || !/^\d{6}$/.test(pin)) {
-    if (errEl) { errEl.classList.add('show'); errMsg.textContent = 'Şifre tam 6 haneli sayısal (rakam) olmalıdır.'; }
-    return;
-  }
+  try {
+    loadUsers();
+    const rawUser = (document.getElementById('authUsername')?.value || '').trim();
+    const u = rawUser.toLowerCase();
+    const uNorm = normalizeAuthUsername(rawUser);
+    const pin = (document.getElementById('authPin')?.value || '').replace(/[^0-9]/g, '').trim();
 
-  const user = usersList.find(x => x.username.toLowerCase() === u);
-  const inputPinHash = hashPin(pin, u);
+    if (errEl) errEl.classList.remove('show');
 
-  if (user && user.pinHash === inputPinHash) {
-    if (typeof checkConcurrentSession === 'function' && typeof window !== 'undefined' && window.supabase) {
-      checkConcurrentSession(user.username).then(res => {
-        if (!res.allowed) {
-          recordLoginLog(user.username, 'failed', '⛔ Eşzamanlı oturum engellendi: Bu hesap şu anda başka bir cihaz veya tarayıcıda aktif');
-          if (errEl) {
-            errEl.classList.add('show');
-            errMsg.textContent = '⛔ Bu hesap şu anda başka bir tarayıcı veya bilgisayarda açık! Güvenlik nedeniyle aynı anda birden fazla oturum açılamaz.';
-          }
-          toast('⛔ Bu hesap başka bir cihazda aktif! Eşzamanlı oturum engellendi.', 'err');
-          const pinEl = document.getElementById('authPin');
-          if (pinEl) { pinEl.value = ''; pinEl.focus(); }
-          return;
-        }
-        completeSuccessfulLogin(user, errEl);
-      });
+    if (!u) {
+      showLoginError(errEl, errMsg, 'Lütfen kullanıcı adınızı girin.', false);
       return;
     }
-    completeSuccessfulLogin(user, errEl);
-  } else if (!user && typeof checkCloudLogin === 'function') {
-    checkCloudLogin(u, pin, inputPinHash, errEl, errMsg);
-  } else {
-    recordLoginLog(u, 'failed', 'Hatalı PIN veya kullanıcı adı denemesi');
-    if (errEl) {
-      errEl.classList.add('show');
-      errMsg.textContent = 'Hatalı kullanıcı adı veya 6 haneli PIN!';
+    if (pin.length !== 6 || !/^\d{6}$/.test(pin)) {
+      showLoginError(errEl, errMsg, 'Şifre tam 6 haneli sayısal (rakam) olmalıdır.', false);
+      return;
     }
-    const pinEl = document.getElementById('authPin');
-    if (pinEl) { pinEl.value = ''; pinEl.focus(); }
+
+    const user = usersList.find(x => {
+      const lu = (x.username || '').toLowerCase();
+      return lu === u || normalizeAuthUsername(x.username) === uNorm;
+    });
+    const matchedUname = user ? user.username.toLowerCase() : u;
+    const inputPinHash = hashPin(pin, matchedUname);
+    const altPinHash = u !== matchedUname ? hashPin(pin, u) : inputPinHash;
+
+    if (user && (user.pinHash === inputPinHash || user.pinHash === altPinHash)) {
+      if (typeof checkConcurrentSession === 'function' && typeof window !== 'undefined' && window.supabase) {
+        isLoginInFlight = true;
+        setLoginBtnState(true);
+        withPromiseTimeout(checkConcurrentSession(user.username), 2500, { allowed: true })
+          .then(res => {
+            isLoginInFlight = false;
+            setLoginBtnState(false);
+            if (res && res.allowed === false) {
+              recordLoginLog(user.username, 'failed', '⛔ Eşzamanlı oturum engellendi: Bu hesap şu anda başka bir cihaz veya tarayıcıda aktif');
+              showLoginError(errEl, errMsg, '⛔ Bu hesap şu anda başka bir tarayıcı veya bilgisayarda açık! Güvenlik nedeniyle aynı anda birden fazla oturum açılamaz.', true);
+              return;
+            }
+            completeSuccessfulLogin(user, errEl);
+          })
+          .catch(() => {
+            isLoginInFlight = false;
+            setLoginBtnState(false);
+            completeSuccessfulLogin(user, errEl);
+          });
+        return;
+      }
+      completeSuccessfulLogin(user, errEl);
+    } else if (typeof checkCloudLogin === 'function') {
+      isLoginInFlight = true;
+      setLoginBtnState(true);
+      checkCloudLogin(u, pin, inputPinHash, errEl, errMsg, Boolean(user));
+    } else {
+      recordLoginLog(u, 'failed', 'Hatalı PIN veya kullanıcı adı denemesi');
+      showLoginError(errEl, errMsg, 'Hatalı kullanıcı adı veya 6 haneli PIN!', true);
+    }
+  } catch(err) {
+    isLoginInFlight = false;
+    setLoginBtnState(false);
+    showLoginError(errEl, errMsg, 'Giriş sırasında bir hata oluştu. Lütfen tekrar deneyin.', false);
   }
 }
 
-async function checkCloudLogin(u, pin, inputPinHash, errEl, errMsg) {
+async function checkCloudLogin(u, pin, inputPinHash, errEl, errMsg, hadLocalUser = false) {
   try {
-    const sb = await initSupabase();
+    const sb = await withPromiseTimeout(initSupabase(), 2000, null);
     if (!sb) {
-      recordLoginLog(u, 'failed', 'Hatalı PIN veya kullanıcı adı denemesi');
-      if (errEl) { errEl.classList.add('show'); errMsg.textContent = 'Hatalı kullanıcı adı veya 6 haneli PIN!'; }
+      recordLoginLog(u, 'failed', 'Bulut bağlantısı olmadan hatalı giriş denemesi');
+      const msg = hadLocalUser
+        ? 'Hatalı kullanıcı adı veya 6 haneli PIN!'
+        : 'Bulut veritabanına ulaşılamadı veya kullanıcı bu cihazda kayıtlı değil. İnternet bağlantınızı kontrol edin.';
+      showLoginError(errEl, errMsg, msg, true);
       return;
     }
     const dbUser = getDbUsername(u);
-    const { data, error } = await sb.from('mt_users').select('*').eq('username', dbUser).maybeSingle();
-    if (!error && data && data.pin_hash === inputPinHash) {
+    const queryRes = await withPromiseTimeout(
+      sb.from('mt_users').select('*').ilike('username', dbUser).limit(1).maybeSingle(),
+      5000,
+      { data: null, error: { message: 'TIMEOUT', isNetwork: true } }
+    );
+    const data = queryRes ? queryRes.data : null;
+    const error = queryRes ? queryRes.error : null;
+
+    if (error && (error.isNetwork || /fetch|network|timeout|dns|resolve/i.test(String(error.message || '')))) {
+      recordLoginLog(u, 'failed', 'Bulut veritabanı bağlantı hatası');
+      const msg = hadLocalUser
+        ? 'Hatalı kullanıcı adı veya 6 haneli PIN!'
+        : 'Bulut veritabanına (Supabase) bağlanılamadı. Sunucu uyku modunda olabilir veya internet bağlantınızı kontrol edin.';
+      showLoginError(errEl, errMsg, msg, false);
+      return;
+    }
+
+    const dbHashMatch = data && (
+      data.pin_hash === inputPinHash ||
+      data.pin_hash === hashPin(pin, (data.username || '').toLowerCase())
+    );
+
+    if (!error && data && dbHashMatch) {
       if (typeof checkConcurrentSession === 'function') {
-        const sessionCheck = await checkConcurrentSession(data.username);
-        if (!sessionCheck.allowed) {
+        const sessionCheck = await withPromiseTimeout(checkConcurrentSession(data.username), 2500, { allowed: true });
+        if (sessionCheck && sessionCheck.allowed === false) {
           recordLoginLog(data.username, 'failed', '⛔ Eşzamanlı oturum engellendi: Bu hesap şu anda başka bir cihaz veya tarayıcıda aktif');
-          if (errEl) {
-            errEl.classList.add('show');
-            errMsg.textContent = '⛔ Bu hesap şu anda başka bir tarayıcı veya bilgisayarda açık! Güvenlik nedeniyle aynı anda birden fazla oturum açılamaz.';
-          }
-          toast('⛔ Bu hesap başka bir cihazda aktif! Eşzamanlı oturum engellendi.', 'err');
-          const pinEl = document.getElementById('authPin');
-          if (pinEl) { pinEl.value = ''; pinEl.focus(); }
+          showLoginError(errEl, errMsg, '⛔ Bu hesap şu anda başka bir tarayıcı veya bilgisayarda açık! Güvenlik nedeniyle aynı anda birden fazla oturum açılamaz.', true);
           return;
         }
       }
@@ -2302,23 +2390,24 @@ async function checkCloudLogin(u, pin, inputPinHash, errEl, errMsg) {
         createdAt: data.created_at ? new Date(data.created_at).getTime() : Date.now()
       };
       loadUsers();
-      if (!usersList.some(x => x.username.toLowerCase() === newUser.username.toLowerCase())) {
+      const idx = usersList.findIndex(x => x.username.toLowerCase() === newUser.username.toLowerCase());
+      if (idx === -1) {
         usersList.push(newUser);
-        saveUsers();
+      } else {
+        usersList[idx] = { ...usersList[idx], ...newUser };
       }
+      saveUsers();
       completeSuccessfulLogin(newUser, errEl);
     } else {
       recordLoginLog(u, 'failed', 'Hatalı PIN veya kullanıcı adı denemesi');
-      if (errEl) {
-        errEl.classList.add('show');
-        errMsg.textContent = 'Hatalı kullanıcı adı veya 6 haneli PIN!';
-      }
-      const pinEl = document.getElementById('authPin');
-      if (pinEl) { pinEl.value = ''; pinEl.focus(); }
+      showLoginError(errEl, errMsg, 'Hatalı kullanıcı adı veya 6 haneli PIN!', true);
     }
   } catch(e) {
-    recordLoginLog(u, 'failed', 'Hatalı PIN veya kullanıcı adı denemesi');
-    if (errEl) { errEl.classList.add('show'); errMsg.textContent = 'Hatalı kullanıcı adı veya 6 haneli PIN!'; }
+    recordLoginLog(u, 'failed', 'Hatalı PIN veya bulut bağlantı hatası');
+    showLoginError(errEl, errMsg, 'Hatalı kullanıcı adı veya 6 haneli PIN!', true);
+  } finally {
+    isLoginInFlight = false;
+    setLoginBtnState(false);
   }
 }
 
@@ -8085,6 +8174,7 @@ async function importAppData(e) {
 }
 
 let sbClient = null;
+let sbInitPromise = null;
 
 async function getSupabaseCredentials() {
   if (typeof window !== 'undefined') {
@@ -8120,21 +8210,34 @@ async function getSupabaseCredentials() {
 
 async function initSupabase() {
   if (sbClient) return sbClient;
-  const creds = await getSupabaseCredentials();
-  if (!creds || !creds.url || !creds.anonKey) return null;
-  for (let i = 0; i < 25; i++) {
-    if (typeof window !== 'undefined' && window.supabase && window.supabase.createClient) {
-      try {
-        sbClient = window.supabase.createClient(creds.url, creds.anonKey);
-        return sbClient;
-      } catch(e) {
-        return null;
+  if (sbInitPromise) return sbInitPromise;
+  sbInitPromise = (async () => {
+    try {
+      const creds = await getSupabaseCredentials();
+      if (!creds || !creds.url || !creds.anonKey) return null;
+      for (let i = 0; i < 15; i++) {
+        if (sbClient) return sbClient;
+        if (typeof window !== 'undefined' && window.supabase && window.supabase.createClient) {
+          sbClient = window.supabase.createClient(creds.url, creds.anonKey, {
+            auth: {
+              persistSession: false,
+              autoRefreshToken: false,
+              detectSessionInUrl: false
+            }
+          });
+          return sbClient;
+        }
+        if (typeof window === 'undefined') break;
+        await new Promise(r => setTimeout(r, 80));
       }
+      return null;
+    } catch(e) {
+      return null;
+    } finally {
+      if (!sbClient) sbInitPromise = null;
     }
-    if (typeof window === 'undefined') break;
-    await new Promise(r => setTimeout(r, 100));
-  }
-  return null;
+  })();
+  return sbInitPromise;
 }
 
 async function sbPullUserData(username) {
