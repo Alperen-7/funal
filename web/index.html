@@ -1345,7 +1345,8 @@
       </div>
       <div class="fg">
         <label for="transDesc">Açıklama *</label>
-        <input id="transDesc" type="text" placeholder="ör: Kasım maaşı, Elektrik faturası…" required />
+        <input id="transDesc" type="text" placeholder="ör: Kasım maaşı, Elektrik faturası…" autocomplete="off" list="finDescDl" required />
+        <datalist id="finDescDl"></datalist>
       </div>
       <div class="fg">
         <label for="transDate">Tarih *</label>
@@ -4725,10 +4726,10 @@ function unpayBill(id) {
   saveBills();
 
   loadFinance();
-  const descTag = `[Aylık Sabit Ödeme] ${b.name}`;
+  const descTag = normTr(`[Aylık Sabit Ödeme] ${b.name}`);
   const linkedTx = [...financeData].reverse().find(t =>
     t.type === 'gider' &&
-    t.desc === descTag &&
+    normTr(t.desc) === descTag &&
     t.date && t.date.startsWith(currentMonth)
   );
   if (linkedTx) {
@@ -4807,12 +4808,118 @@ document.addEventListener('DOMContentLoaded', () => {
   dz.addEventListener('drop', e => { e.preventDefault(); dz.style.borderColor = ''; const f = e.dataTransfer.files[0]; if(f) processOcrFile(f); });
 });
 
+function normTr(str) {
+  return String(str || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('tr-TR');
+}
+function cleanLabel(str) {
+  return String(str || '').trim().replace(/\s+/g, ' ');
+}
+function formatTrLabel(str) {
+  const cleaned = cleanLabel(str);
+  if (!cleaned) return '';
+  return cleaned.split(' ').map(w => {
+    if (!w) return '';
+    if (/^\d/.test(w)) return w;
+    if (w === w.toLocaleUpperCase('tr-TR') && w.length <= 4 && /[A-ZÇĞİÖŞÜ]/.test(w)) return w;
+    if (/[A-ZÇĞİÖŞÜ]/.test(w.slice(1)) && /[a-zçğıöşü]/.test(w)) return w;
+    return w.charAt(0).toLocaleUpperCase('tr-TR') + w.slice(1).toLocaleLowerCase('tr-TR');
+  }).join(' ');
+}
+function resolveCanonicalLabel(raw, existingList, preferFormatted = true) {
+  const cleaned = cleanLabel(raw);
+  if (!cleaned) return '';
+  const key = normTr(cleaned);
+  if (Array.isArray(existingList)) {
+    const matches = existingList.map(cleanLabel).filter(v => v && normTr(v) === key);
+    if (matches.length) {
+      const nonLower = matches.find(v => v !== v.toLocaleLowerCase('tr-TR'));
+      if (nonLower) return preferFormatted ? formatTrLabel(nonLower) : nonLower;
+      return preferFormatted ? formatTrLabel(matches[0]) : matches[0];
+    }
+  }
+  return preferFormatted ? formatTrLabel(cleaned) : cleaned;
+}
+function dedupeTrLabels(values, preferFormatted = true) {
+  const map = new Map();
+  (values || []).forEach(v => {
+    const cleaned = cleanLabel(v);
+    if (!cleaned) return;
+    const key = normTr(cleaned);
+    if (!map.has(key)) {
+      map.set(key, preferFormatted ? formatTrLabel(cleaned) : cleaned);
+    } else {
+      const prev = map.get(key);
+      if (prev === prev.toLocaleLowerCase('tr-TR') && cleaned !== cleaned.toLocaleLowerCase('tr-TR')) {
+        map.set(key, preferFormatted ? formatTrLabel(cleaned) : cleaned);
+      }
+    }
+  });
+  return Array.from(map.values()).sort((a, b) => a.localeCompare(b, 'tr'));
+}
+function getCatEmoji(cat) {
+  if (!cat) return '📦';
+  if (CAT_E[cat]) return CAT_E[cat];
+  const k = normTr(cat);
+  const found = Object.keys(CAT_E).find(ck => normTr(ck) === k);
+  return found ? CAT_E[found] : '📦';
+}
+function resolveCanonicalCategory(cat) {
+  const cleaned = cleanLabel(cat);
+  if (!cleaned) return '';
+  const k = normTr(cleaned);
+  const known = Object.keys(CAT_E).find(ck => ck && normTr(ck) === k);
+  return known || formatTrLabel(cleaned);
+}
+function normalizeProductsCaseInPlace() {
+  if (!Array.isArray(products) || !products.length) return false;
+  let changed = false;
+  const nameMap = new Map();
+  const marketMap = new Map();
+  const brandMap = new Map();
+  products.forEach(p => {
+    if (!p) return;
+    const nk = normTr(p.name);
+    if (nk) {
+      const fmtN = formatTrLabel(p.name);
+      if (!nameMap.has(nk)) nameMap.set(nk, fmtN);
+    }
+    const mk = normTr(p.market);
+    if (mk) {
+      const cleanedM = cleanLabel(p.market);
+      if (!marketMap.has(mk)) marketMap.set(mk, formatTrLabel(cleanedM));
+      else if (cleanedM === cleanedM.toLocaleUpperCase('tr-TR') && cleanedM.length <= 4 && /[A-ZÇĞİÖŞÜ]/.test(cleanedM)) marketMap.set(mk, cleanedM);
+    }
+    const bk = normTr(p.brand);
+    if (bk) {
+      const fmtB = formatTrLabel(p.brand);
+      if (!brandMap.has(bk)) brandMap.set(bk, fmtB);
+    }
+  });
+  products.forEach(p => {
+    if (!p) return;
+    const nk = normTr(p.name);
+    if (nk && nameMap.has(nk) && p.name !== nameMap.get(nk)) { p.name = nameMap.get(nk); changed = true; }
+    const mk = normTr(p.market);
+    if (mk && marketMap.has(mk) && p.market !== marketMap.get(mk)) { p.market = marketMap.get(mk); changed = true; }
+    const bk = normTr(p.brand);
+    if (bk && brandMap.has(bk) && p.brand !== brandMap.get(bk)) { p.brand = brandMap.get(bk); changed = true; }
+    if (p.category) {
+      const canonCat = resolveCanonicalCategory(p.category);
+      if (p.category !== canonCat) { p.category = canonCat; changed = true; }
+    }
+  });
+  return changed;
+}
+
 function load() {
   const key = getUserScopedKey(SK);
   try {
     let raw = localStorage.getItem(key);
     products = JSON.parse(raw) || [];
   } catch(e) { products = []; }
+  if (normalizeProductsCaseInPlace()) {
+    localStorage.setItem(key, JSON.stringify(products));
+  }
   buildColors();
 }
 function save() {
@@ -4824,9 +4931,9 @@ function save() {
   }
 }
 function buildColors() {
-  [...new Set(products.map(p => p.market.trim()))].forEach(m => { if(!colorMap[m]) colorMap[m] = COLORS[Object.keys(colorMap).length % COLORS.length]; });
+  [...new Set(products.map(p => normTr(p.market)).filter(Boolean))].forEach(k => { if(!colorMap[k]) colorMap[k] = COLORS[Object.keys(colorMap).length % COLORS.length]; });
 }
-function color(m) { const k=(m||'').trim(); if(!colorMap[k]) colorMap[k]=COLORS[Object.keys(colorMap).length%COLORS.length]; return colorMap[k]||'#7c6af7'; }
+function color(m) { const k=normTr(m); if(!k) return '#7c6af7'; if(!colorMap[k]) colorMap[k]=COLORS[Object.keys(colorMap).length%COLORS.length]; return colorMap[k]||'#7c6af7'; }
 
 function switchTab(t) {
   document.querySelectorAll('.tab').forEach(e=>e.classList.remove('active'));
@@ -4841,29 +4948,30 @@ function renderAll() { updateSB(); applyFilters(); updateMktFilter(); updateMktD
 
 function updateSB() {
   document.getElementById('sTotalRec').textContent = products.length;
-  document.getElementById('sTotalMkt').textContent = new Set(products.map(p=>p.market.trim())).size;
-  document.getElementById('sUniq').textContent     = new Set(products.map(p=>p.name.trim().toLowerCase())).size;
+  document.getElementById('sTotalMkt').textContent = new Set(products.map(p=>normTr(p.market)).filter(Boolean)).size;
+  document.getElementById('sUniq').textContent     = new Set(products.map(p=>normTr(p.name)).filter(Boolean)).size;
 }
 
 function updateMktFilter() {
   const s = document.getElementById('mktFilter'), cur = s.value;
-  const m = [...new Set(products.map(p=>p.market.trim()))].sort();
+  const m = dedupeTrLabels(products.map(p=>p.market));
   s.innerHTML = '<option value="">Tüm Marketler</option>';
   m.forEach(v=>{ const o=document.createElement('option'); o.value=o.textContent=v; s.appendChild(o); });
-  if(m.includes(cur)) s.value=cur;
+  const matchedCur = m.find(v => normTr(v) === normTr(cur));
+  if(matchedCur) s.value=matchedCur;
 }
 function updateMktDl() {
   ['mktDl','cmpMktDl'].forEach(id=>{
     const dl=document.getElementById(id); if(!dl)return;
     dl.innerHTML='';
-    [...new Set(products.map(p=>p.market.trim()))].forEach(m=>{ const o=document.createElement('option'); o.value=m; dl.appendChild(o); });
+    dedupeTrLabels(products.map(p=>p.market)).forEach(m=>{ const o=document.createElement('option'); o.value=m; dl.appendChild(o); });
   });
 }
 function updateBrandDl() {
   const dl = document.getElementById('brandDl');
   if (!dl) return;
   dl.innerHTML = '';
-  const brands = [...new Set(products.map(p => (p.brand || '').trim()).filter(Boolean))].sort();
+  const brands = dedupeTrLabels(products.map(p => p.brand));
   brands.forEach(b => { const o = document.createElement('option'); o.value = b; dl.appendChild(o); });
 }
 function updateWeightDl() {
@@ -4872,16 +4980,18 @@ function updateWeightDl() {
   dl.innerHTML = '';
   const defaults = ['100 g', '200 g', '250 g', '500 g', '750 g', '1 kg', '200 ml', '500 ml', '1 L', '1.5 L'];
   const saved = products.map(p => (p.weight || '').trim()).filter(Boolean);
-  const all = [...new Set([...saved, ...defaults])];
+  const all = dedupeTrLabels([...saved, ...defaults], false);
   all.forEach(w => { const o = document.createElement('option'); o.value = w; dl.appendChild(o); });
 }
 
 function applyFilters() {
-  const q   = document.getElementById('searchInput').value.trim().toLowerCase();
+  const q   = normTr(document.getElementById('searchInput').value);
   const mkt = document.getElementById('mktFilter').value;
   const catF = (document.getElementById('catFilter') ? document.getElementById('catFilter').value : '');
   const srt = document.getElementById('sortFilter').value;
-  let list = products.filter(p=>(!q||p.name.toLowerCase().includes(q)||p.market.toLowerCase().includes(q)||(p.brand&&p.brand.toLowerCase().includes(q))||(p.weight&&p.weight.toLowerCase().includes(q)))&&(!mkt||p.market.trim()===mkt)&&(!catF||p.category===catF));
+  const mktKey = normTr(mkt);
+  const catKey = normTr(catF);
+  let list = products.filter(p=>(!q||normTr(p.name).includes(q)||normTr(p.market).includes(q)||normTr(p.brand).includes(q)||normTr(p.weight).includes(q)||normTr(p.category).includes(q)||normTr(p.note).includes(q))&&(!mktKey||normTr(p.market)===mktKey)&&(!catKey||normTr(p.category)===catKey));
   list.sort((a,b)=>{
     if(srt==='date-desc') return new Date(b.date)-new Date(a.date);
     if(srt==='date-asc')  return new Date(a.date)-new Date(b.date);
@@ -4895,7 +5005,7 @@ function applyFilters() {
 
 function buildPriceMap() {
   const m={};
-  products.forEach(p=>{ const k=p.name.trim().toLowerCase(); if(!m[k])m[k]={min:Infinity,max:-Infinity,cnt:0}; if(+p.price<m[k].min)m[k].min=+p.price; if(+p.price>m[k].max)m[k].max=+p.price; m[k].cnt++; });
+  products.forEach(p=>{ const k=normTr(p.name); if(!m[k])m[k]={min:Infinity,max:-Infinity,cnt:0}; if(+p.price<m[k].min)m[k].min=+p.price; if(+p.price>m[k].max)m[k].max=+p.price; m[k].cnt++; });
   return m;
 }
 
@@ -4909,13 +5019,13 @@ function renderGrid(list) {
   }
   const pm = buildPriceMap();
   grid.innerHTML = list.map(p => {
-    const k = p.name.trim().toLowerCase(), pm_ = pm[k];
+    const k = normTr(p.name), pm_ = pm[k];
     const multi = pm_ && pm_.cnt > 1;
     const badge = multi && +p.price <= pm_.min ? '<div class="pb pb-cheap">✓ En Ucuz</div>' : (multi && +p.price >= pm_.max ? '<div class="pb pb-exp">↑ En Pahalı</div>' : '');
-    const e = CAT_E[p.category] || '📦', c = color(p.market);
+    const e = getCatEmoji(p.category), c = color(p.market);
 
     const allSame = products
-      .filter(item => item.name.trim().toLowerCase() === k)
+      .filter(item => normTr(item.name) === k)
       .sort((a,b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0));
 
     const isLatest = allSame.length > 1 && allSame[0].id === p.id;
@@ -4924,7 +5034,7 @@ function renderGrid(list) {
     let historyBadge = '';
     if (olderRecords.length > 0) {
       
-      const prevInSameMkt = olderRecords.find(item => item.market.trim().toLowerCase() === p.market.trim().toLowerCase());
+      const prevInSameMkt = olderRecords.find(item => normTr(item.market) === normTr(p.market));
       const prev = prevInSameMkt || olderRecords[0];
       const diff = p.price - prev.price;
       const pct = prev.price > 0 ? Math.abs((diff / prev.price) * 100).toFixed(1) : 0;
@@ -4992,25 +5102,27 @@ function initCompare() {
 }
 
 function cmpSearchInput() {
-  const val = document.getElementById('cmpSearch').value.trim();
+  const val = normTr(document.getElementById('cmpSearch').value);
   const ac  = document.getElementById('cmpAcList');
   if(!val){ ac.style.display='none'; return; }
 
-  const names = [...new Set(products.map(p=>p.name.trim()))].filter(n=>n.toLowerCase().includes(val.toLowerCase()));
+  const names = dedupeTrLabels(products.map(p=>p.name)).filter(n=>normTr(n).includes(val));
   if(!names.length){ ac.style.display='none'; return; }
 
   ac.innerHTML = names.slice(0,10).map(n=>{
-    const cnt = products.filter(p=>p.name.trim().toLowerCase()===n.toLowerCase()).length;
+    const nk = normTr(n);
+    const cnt = products.filter(p=>normTr(p.name)===nk).length;
     return `<div class="cmp-ac-item" data-val="${x(n)}" onmousedown="selectCmpProduct(this.dataset.val)">${x(n)}<span class="ac-cnt">${cnt} kayıt</span></div>`;
   }).join('');
   ac.style.display='block';
 }
 
 function selectCmpProduct(name) {
-  cmpCurrentName = name;
-  document.getElementById('cmpSearch').value = name;
+  const canonName = resolveCanonicalLabel(name, products.map(p => p.name));
+  cmpCurrentName = canonName;
+  document.getElementById('cmpSearch').value = canonName;
   document.getElementById('cmpAcList').style.display = 'none';
-  document.getElementById('cmpName').value = name;
+  document.getElementById('cmpName').value = canonName;
   document.getElementById('cmpMkt').value  = '';
   document.getElementById('cmpPrice').value = '';
   document.getElementById('verdictBox').style.display = 'none';
@@ -5035,8 +5147,8 @@ document.addEventListener('DOMContentLoaded', ()=>{
 
 function renderCmpRecords() {
   const box = document.getElementById('cmpRecords');
-  const name = cmpCurrentName.trim().toLowerCase();
-  const matches = products.filter(p => p.name.trim().toLowerCase() === name).sort((a,b)=>+a.price-+b.price);
+  const name = normTr(cmpCurrentName);
+  const matches = products.filter(p => normTr(p.name) === name).sort((a,b)=>+a.price-+b.price);
 
   if(!matches.length){
     box.innerHTML = `<div class="cmp-empty"><div class="ei">💾</div><p>Bu ürün için kayıtlı fiyat yok.<br>Sol tarafta bir fiyat girerek kaydedin.</p></div>`;
@@ -5068,8 +5180,8 @@ function updateVerdict() {
   const box   = document.getElementById('verdictBox');
   if(isNaN(price)||price<=0||!mkt){ box.style.display='none'; return; }
 
-  const name    = cmpCurrentName.trim().toLowerCase();
-  const matches = products.filter(p=>p.name.trim().toLowerCase()===name);
+  const name    = normTr(cmpCurrentName);
+  const matches = products.filter(p=>normTr(p.name)===name);
   if(!matches.length){ box.style.display='none'; return; }
 
   const minP     = Math.min(...matches.map(p=>+p.price));
@@ -5088,15 +5200,18 @@ function updateVerdict() {
 }
 
 function saveFromCompare() {
-  const mkt   = document.getElementById('cmpMkt').value.trim();
-  const price = parseFloat(document.getElementById('cmpPrice').value);
-  const name  = cmpCurrentName.trim();
-  if(!name||!mkt||isNaN(price)||price<0){ toast('Market ve fiyat alanlarını doldurun!','err'); return; }
+  const rawMkt  = document.getElementById('cmpMkt').value.trim();
+  const price   = parseFloat(document.getElementById('cmpPrice').value);
+  const rawName = cmpCurrentName.trim();
+  if(!rawName||!rawMkt||isNaN(price)||price<0){ toast('Market ve fiyat alanlarını doldurun!','err'); return; }
+  const name  = resolveCanonicalLabel(rawName, products.map(p => p.name));
+  const mkt   = resolveCanonicalLabel(rawMkt, products.map(p => p.market));
   const today = new Date().toISOString().split('T')[0];
-  const existingProd = products.find(p => p.name.trim().toLowerCase() === name.toLowerCase() && (p.brand || p.weight));
+  const existingProd = products.find(p => normTr(p.name) === normTr(name) && (p.brand || p.weight || p.category));
   const brand = existingProd ? (existingProd.brand || '') : '';
   const weight = existingProd ? (existingProd.weight || '') : '';
-  products.unshift({ id:uid(), name, brand, weight, market:mkt, price, date:today, category:'', note:'', img:null, createdAt:new Date().toISOString() });
+  const category = existingProd ? (existingProd.category || '') : '';
+  products.unshift({ id:uid(), name, brand, weight, market:mkt, price, date:today, category, note:'', img:null, createdAt:new Date().toISOString() });
   save(); renderAll(); renderCmpRecords();
   document.getElementById('cmpMkt').value='';
   document.getElementById('cmpPrice').value='';
@@ -5108,8 +5223,14 @@ function renderStats() {
   const box=document.getElementById('statsContent');
   if(!products.length){ box.innerHTML=`<div class="empty" style="display:block"><div class="empty-ico">📊</div><h2>Henüz istatistik yok</h2><p>Ürün ekledikçe burada görünür.</p></div>`; return; }
   const ms={};
-  products.forEach(p=>{ const m=p.market.trim(); if(!ms[m])ms[m]={cnt:0,tot:0,prices:[]}; ms[m].cnt++;ms[m].tot+=+p.price;ms[m].prices.push(+p.price); });
-  const mktCards=Object.entries(ms).sort((a,b)=>b[1].tot-a[1].tot).map(([name,s])=>{
+  products.forEach(p=>{
+    const mk = normTr(p.market) || 'diger';
+    const label = formatTrLabel(p.market) || 'Diğer';
+    if(!ms[mk]) ms[mk]={label,cnt:0,tot:0,prices:[]};
+    ms[mk].cnt++; ms[mk].tot+=+p.price; ms[mk].prices.push(+p.price);
+  });
+  const mktCards=Object.values(ms).sort((a,b)=>b.tot-a.tot).map(s=>{
+    const name = s.label;
     const c=color(name);
     return `<div class="mc"><div class="mc-h"><div class="mc-d" style="background:${c}"></div><div class="mc-n">${x(name)}</div></div>
     <div class="mr"><span>Kayıt</span><span>${s.cnt}</span></div>
@@ -5120,10 +5241,16 @@ function renderStats() {
     </div>`;
   }).join('');
   const cs={};
-  products.forEach(p=>{ const c=p.category||'Diğer'; if(!cs[c])cs[c]={cnt:0,tot:0}; cs[c].cnt++;cs[c].tot+=+p.price; });
+  products.forEach(p=>{
+    const canonCat = resolveCanonicalCategory(p.category) || 'Diğer';
+    const ck = normTr(canonCat);
+    if(!cs[ck]) cs[ck]={label:canonCat,cnt:0,tot:0};
+    cs[ck].cnt++; cs[ck].tot+=+p.price;
+  });
   const maxCnt=Math.max(...Object.values(cs).map(c=>c.cnt));
-  const catBars=Object.entries(cs).sort((a,b)=>b[1].cnt-a[1].cnt).map(([name,s])=>{
-    const w=(s.cnt/maxCnt*100).toFixed(0), e=CAT_E[name]||'📦';
+  const catBars=Object.values(cs).sort((a,b)=>b.cnt-a.cnt).map(s=>{
+    const name = s.label;
+    const w=(s.cnt/maxCnt*100).toFixed(0), e=getCatEmoji(name);
     return `<div class="cr"><div class="cr-h"><span>${e} ${x(name)}</span><span style="color:var(--txt3)">${s.cnt} kayıt · ${fmt(s.tot)}₺</span></div><div class="cr-b"><div class="cr-f" style="width:${w}%"></div></div></div>`;
   }).join('');
   const recent=[...products].sort((a,b)=>new Date(b.date)-new Date(a.date)).slice(0,6).map(p=>{
@@ -5163,9 +5290,9 @@ function resetAddForm() {
 function setToday() { document.getElementById('pDate').value=new Date().toISOString().split('T')[0]; }
 
 function handleAC() {
-  const val=document.getElementById('pName').value.trim().toLowerCase(), list=document.getElementById('acList');
+  const val=normTr(document.getElementById('pName').value), list=document.getElementById('acList');
   if(!val){list.style.display='none';return;}
-  const names=[...new Set(products.map(p=>p.name.trim()))].filter(n=>n.toLowerCase().includes(val));
+  const names=dedupeTrLabels(products.map(p=>p.name)).filter(n=>normTr(n).includes(val));
   if(!names.length){list.style.display='none';return;}
   list.innerHTML=names.slice(0,7).map(n=>`<div class="ac-item" data-val="${x(n)}" onmousedown="pickAC(this.dataset.val)">${x(n)}</div>`).join('');
   list.style.display='block';
@@ -5173,8 +5300,9 @@ function handleAC() {
 function pickAC(name) {
   document.getElementById('pName').value=name;
   document.getElementById('acList').style.display='none';
-  const last=[...products].reverse().find(p=>p.name.trim().toLowerCase()===name.toLowerCase());
-  if(last&&last.category) document.getElementById('pCat').value=last.category;
+  const nk = normTr(name);
+  const last=[...products].reverse().find(p=>normTr(p.name)===nk);
+  if(last&&last.category) document.getElementById('pCat').value=resolveCanonicalCategory(last.category);
   if(last&&last.brand&&document.getElementById('pBrand')&&!document.getElementById('pBrand').value) document.getElementById('pBrand').value=last.brand;
   if(last&&last.weight&&document.getElementById('pWeight')&&!document.getElementById('pWeight').value) document.getElementById('pWeight').value=last.weight;
 }
@@ -5688,12 +5816,15 @@ function removeImg() {
 
 function submitProduct(e) {
   e.preventDefault();
-  const name=document.getElementById('pName').value.trim(), market=document.getElementById('pMarket').value.trim();
-  const brand=document.getElementById('pBrand')?document.getElementById('pBrand').value.trim():'';
-  const weight=document.getElementById('pWeight')?document.getElementById('pWeight').value.trim():'';
+  const rawName=document.getElementById('pName').value.trim(), rawMarket=document.getElementById('pMarket').value.trim();
+  const rawBrand=document.getElementById('pBrand')?document.getElementById('pBrand').value.trim():'';
+  const weight=document.getElementById('pWeight')?cleanLabel(document.getElementById('pWeight').value):'';
   const price=parseFloat(document.getElementById('pPrice').value), date=document.getElementById('pDate').value;
-  const cat=document.getElementById('pCat').value, note=document.getElementById('pNote').value.trim();
-  if(!name||!brand||!market||isNaN(price)||price<0||!date){toast('Lütfen Marka dahil tüm zorunlu alanları doldurun!','err');return;}
+  const cat=resolveCanonicalCategory(document.getElementById('pCat').value), note=document.getElementById('pNote').value.trim();
+  if(!rawName||!rawBrand||!rawMarket||isNaN(price)||price<0||!date){toast('Lütfen Marka dahil tüm zorunlu alanları doldurun!','err');return;}
+  const name = resolveCanonicalLabel(rawName, products.map(p => p.name));
+  const market = resolveCanonicalLabel(rawMarket, products.map(p => p.market));
+  const brand = resolveCanonicalLabel(rawBrand, products.map(p => p.brand));
   
   const payMethod = document.getElementById('addPayMethod') ? document.getElementById('addPayMethod').value : 'kredi_karti';
   const syncFinance = document.getElementById('addSyncFinance') ? document.getElementById('addSyncFinance').checked : true;
@@ -6527,10 +6658,11 @@ function selectAllOcr() { ocrItems.forEach(i=>i.selected=true); renderOcrItems()
 function toggleRaw() { document.getElementById('ocrRaw').classList.toggle('show'); }
 
 function addSelectedOcr() {
-  const mkt  = document.getElementById('ocrMkt').value.trim();
+  const rawMkt  = document.getElementById('ocrMkt').value.trim();
   const date = document.getElementById('ocrDate').value;
-  if(!mkt)  { toast('Lütfen market adını girin!','err'); return; }
+  if(!rawMkt)  { toast('Lütfen market adını girin!','err'); return; }
   if(!date) { toast('Lütfen tarih seçin!','err'); return; }
+  const mkt = resolveCanonicalLabel(rawMkt, products.map(p => p.market));
 
   const selected = ocrItems.filter(i=>i.selected);
   if(!selected.length){ toast('En az bir ürün seçin.','err'); return; }
@@ -6547,8 +6679,9 @@ function addSelectedOcr() {
   let learnedCount = 0;
   selected.forEach(item=>{
     const nameEl = document.getElementById('oname-'+item.id);
-    const finalName = (nameEl && nameEl.textContent) ? nameEl.textContent.trim() : item.name;
-    if(!finalName||item.price<=0) return;
+    const rawFinalName = (nameEl && nameEl.textContent) ? nameEl.textContent.trim() : item.name;
+    if(!rawFinalName||item.price<=0) return;
+    const finalName = resolveCanonicalLabel(rawFinalName, products.map(p => p.name));
     totalAmount += item.price;
     learnOcrProduct(item.rawLine || item.name, finalName, item.price, mkt);
     learnedCount++;
@@ -6602,11 +6735,11 @@ function addSelectedOcr() {
 
 function openDet(id) {
   const p=products.find(x=>x.id===id); if(!p) return;
-  const c=color(p.market), e=CAT_E[p.category]||'📦';
-  const k = p.name.trim().toLowerCase();
+  const c=color(p.market), e=getCatEmoji(p.category);
+  const k = normTr(p.name);
 
   const allSame = products
-    .filter(s => s.name.trim().toLowerCase() === k)
+    .filter(s => normTr(s.name) === k)
     .sort((a,b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0));
 
   let cmpH = '';
@@ -6693,12 +6826,12 @@ function findLinkedFinanceTx(p) {
   const byProdId = financeData.find(t => t.productId === p.id);
   if (byProdId) return byProdId;
   const pPrice = Number(p.price) || 0;
-  const pName = (p.name || '').trim().toLowerCase();
-  const pMarket = (p.market || '').trim().toLowerCase();
+  const pName = normTr(p.name);
+  const pMarket = normTr(p.market);
   return financeData.find(t => {
     if (t.type !== 'gider') return false;
     const amtMatch = Math.abs(Number(t.amount) - pPrice) < 0.01;
-    const desc = (t.desc || '').toLowerCase();
+    const desc = normTr(t.desc);
     if (amtMatch && pName && desc.includes(pName)) return true;
     if (amtMatch && pMarket && desc.includes(pMarket) && t.date === p.date) return true;
     return false;
@@ -7177,6 +7310,31 @@ function addFinanceTransaction(data) {
   return newId;
 }
 
+function resolveFinCat(catId) {
+  const allCats = [...FIN_CATS.gelir, ...FIN_CATS.gider];
+  if (!catId) return { id: 'diger-gi', label: '📦 Diğer Gider' };
+  const key = normTr(catId);
+  const exact = allCats.find(c => normTr(c.id) === key);
+  if (exact) return exact;
+  const byLbl = allCats.find(c => normTr(c.label.replace(/^\S+\s*/, '')) === key);
+  if (byLbl) return byLbl;
+  return { id: key, label: '❓ ' + formatTrLabel(catId) };
+}
+
+function updateFinDescDl() {
+  const dl = document.getElementById('finDescDl');
+  if (!dl) return;
+  dl.innerHTML = '';
+  const cleanedDescs = (financeData || [])
+    .map(t => (t && t.desc ? t.desc.replace(/^\[(Metropol Yükleme|Metropol|Kredi Kartı|Nakit|Aylık Sabit Ödeme)\]\s*/i, '') : ''))
+    .filter(Boolean);
+  dedupeTrLabels(cleanedDescs).forEach(d => {
+    const o = document.createElement('option');
+    o.value = d;
+    dl.appendChild(o);
+  });
+}
+
 function loadFinance() {
   const key = getUserScopedKey(FSK);
   try {
@@ -7192,6 +7350,13 @@ function loadFinance() {
     if (!t.paymentMethod && isMetropolTransaction(t)) {
       t.paymentMethod = 'metropol';
       changed = true;
+    }
+    if (t.catId) {
+      const resolved = resolveFinCat(t.catId);
+      if (resolved && resolved.id && t.catId !== resolved.id) {
+        t.catId = resolved.id;
+        changed = true;
+      }
     }
   });
   if (changed) saveFinance();
@@ -7297,8 +7462,7 @@ function renderFinDash() {
 }
 
 function transCard(t) {
-  const allCats = [...FIN_CATS.gelir,...FIN_CATS.gider];
-  const cat  = allCats.find(c=>c.id===t.catId) || {label:'❓ ' + t.catId};
+  const cat  = resolveFinCat(t.catId);
   const ico  = cat.label.split(' ')[0];
   const lbl  = cat.label.replace(/^\S+\s/,'');
   const isMetroLoad = t.type === 'gelir' && isMetropolTransaction(t);
@@ -7355,9 +7519,9 @@ function renderFinTrans() {
   const searchEl = document.getElementById('finSearch');
   const typeEl = document.getElementById('finTypeFilter');
   const catEl = document.getElementById('finCatFilter');
-  const q   = ((searchEl && searchEl.value) || '').toLowerCase();
+  const q   = normTr((searchEl && searchEl.value) || '');
   const tp  = (typeEl && typeEl.value) || '';
-  const cat = (catEl && catEl.value) || '';
+  const cat = normTr((catEl && catEl.value) || '');
   let data  = [...financeData].sort((a,b)=>b.createdAt-a.createdAt);
   if (tp === 'metropol') {
     data = data.filter(isMetropolTransaction);
@@ -7368,8 +7532,11 @@ function renderFinTrans() {
   } else if (tp) {
     data = data.filter(t => t.type === tp);
   }
-  if (cat) data = data.filter(t=>t.catId===cat);
-  if (q)   data = data.filter(t=>t.desc.toLowerCase().includes(q)||(t.catId||'').includes(q));
+  if (cat) data = data.filter(t => normTr(resolveFinCat(t.catId).id) === cat);
+  if (q)   data = data.filter(t => {
+    const resolved = resolveFinCat(t.catId);
+    return normTr(t.desc).includes(q) || normTr(t.catId).includes(q) || normTr(resolved.label).includes(q);
+  });
   const listEl = document.getElementById('finTransList');
   const emEl   = document.getElementById('finTransEmpty');
   if (!listEl || !emEl) return;
@@ -7731,9 +7898,12 @@ function renderFinMonthCharts() {
   if (catBarsEl) {
     const catsMap = {};
     monthTrans.filter(isCashExpense).forEach(t => {
-      catsMap[t.catId] = (catsMap[t.catId] || 0) + (Number(t.amount)||0);
+      const resolved = resolveFinCat(t.catId);
+      const ck = normTr(resolved.id);
+      if (!catsMap[ck]) catsMap[ck] = { label: resolved.label, amount: 0 };
+      catsMap[ck].amount += (Number(t.amount) || 0);
     });
-    const sortedCats = Object.entries(catsMap).sort((a,b) => b[1] - a[1]);
+    const sortedCats = Object.entries(catsMap).sort((a,b) => b[1].amount - a[1].amount);
 
     if (!sortedCats.length) {
       catBarsEl.innerHTML = '<p style="color:var(--txt3);font-size:13px;text-align:center;padding:20px">Bu ay henüz gider kaydedilmedi.</p>';
@@ -7741,11 +7911,12 @@ function renderFinMonthCharts() {
       
       const DONUT_COLORS = ['#6366f1','#f43f5e','#f59e0b','#10b981','#06b6d4','#8b5cf6','#ec4899','#14b8a6','#f97316','#84cc16','#3b82f6','#a78bfa','#fb7185'];
 
-      const total = sortedCats.reduce((s,[,v]) => s + v, 0);
+      const total = sortedCats.reduce((s,[,v]) => s + v.amount, 0);
       const cx = 110, cy = 110, R = 80, r = 48;
       let startAngle = -Math.PI / 2;
 
-      const paths = sortedCats.map(([catId, amount], i) => {
+      const paths = sortedCats.map(([catId, entry], i) => {
+        const amount = entry.amount;
         const pct = amount / total;
         const angle = pct * 2 * Math.PI;
         const endAngle = startAngle + angle;
@@ -7761,16 +7932,15 @@ function renderFinMonthCharts() {
         const color = DONUT_COLORS[i % DONUT_COLORS.length];
         const path = `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${R} ${R} 0 ${largeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} L ${ix2.toFixed(2)} ${iy2.toFixed(2)} A ${r} ${r} 0 ${largeArc} 0 ${ix1.toFixed(2)} ${iy1.toFixed(2)} Z`;
         startAngle = endAngle;
-        return { catId, amount, pct: (pct*100).toFixed(1), color, path };
+        return { catId, label: entry.label, amount, pct: (pct*100).toFixed(1), color, path };
       });
 
       const svgPaths = paths.map(p => `<path d="${p.path}" fill="${p.color}" opacity="0.9" stroke="var(--bg)" stroke-width="2"/>`).join('');
 
       const legendRows = paths.map(p => {
-        const catObj = FIN_CATS.gider.find(c => c.id === p.catId) || { label: p.catId };
         return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:7px">
           <span style="width:11px;height:11px;border-radius:3px;background:${p.color};flex-shrink:0"></span>
-          <span style="flex:1;font-size:12.5px;color:var(--txt2)">${catObj.label}</span>
+          <span style="flex:1;font-size:12.5px;color:var(--txt2)">${x(p.label)}</span>
           <span style="font-size:12.5px;font-weight:700;color:var(--txt)">${fmt(p.amount)} ₺</span>
           <span style="font-size:11px;color:var(--txt3);min-width:38px;text-align:right">%${p.pct}</span>
         </div>`;
@@ -7799,6 +7969,7 @@ function openAddTrans() {
   document.getElementById('transDate').value = new Date().toISOString().split('T')[0];
   document.getElementById('transAmount').value = '';
   document.getElementById('transDesc').value = '';
+  updateFinDescDl();
   setTransPay('nakit');
   setTransType('gelir');
 }
@@ -7832,15 +8003,20 @@ function setTransType(type) {
 function submitTrans(e) {
   e.preventDefault();
   const amount = parseFloat(document.getElementById('transAmount').value);
-  const cat    = document.getElementById('transCat').value;
-  let desc     = document.getElementById('transDesc').value.trim();
+  const cat    = resolveFinCat(document.getElementById('transCat').value).id;
+  const rawDesc = document.getElementById('transDesc').value.trim();
   const date   = document.getElementById('transDate').value;
   const type   = document.getElementById('transType').value;
   let payMethod = document.getElementById('transPayMethod') ? document.getElementById('transPayMethod').value : 'nakit';
   
   if (!amount || amount <= 0) { toast('Geçerli bir tutar girin.','err'); return; }
-  if (!desc)                  { toast('Açıklama boş bırakılamaz.','err'); return; }
+  if (!rawDesc)               { toast('Açıklama boş bırakılamaz.','err'); return; }
   if (!date)                  { toast('Tarih seçin.','err'); return; }
+
+  const existingDescs = (financeData || [])
+    .map(t => (t && t.desc ? t.desc.replace(/^\[(Metropol Yükleme|Metropol|Kredi Kartı|Nakit|Aylık Sabit Ödeme)\]\s*/i, '') : ''))
+    .filter(Boolean);
+  let desc = resolveCanonicalLabel(rawDesc, existingDescs);
 
   if (type === 'gelir' && (cat === 'yemek-gelir' || payMethod === 'metropol')) {
     payMethod = 'metropol';
@@ -7863,6 +8039,7 @@ function submitTrans(e) {
   renderFinDash();
   renderFinTrans();
   renderFinMonth();
+  updateFinDescDl();
   if (typeof updateHomeSummary === 'function') updateHomeSummary();
   if (typeof renderInvest === 'function') renderInvest();
 }
@@ -7870,8 +8047,7 @@ function submitTrans(e) {
 function openTransDet(id) {
   const t = financeData.find(i => String(i.id) === String(id));
   if (!t) return;
-  const allCats = [...FIN_CATS.gelir,...FIN_CATS.gider];
-  const cat  = allCats.find(c=>c.id===t.catId) || {label:'❓ '+t.catId};
+  const cat  = resolveFinCat(t.catId);
   const isMetroLoad = t.type === 'gelir' && isMetropolTransaction(t);
   const isMetroExpense = t.type === 'gider' && isMetropolTransaction(t);
   const isCashInflow = t.type === 'gelir_net' || (t.desc && t.desc.includes('[Hisse Satışı - Nakite Çevrildi]'));
@@ -8476,6 +8652,7 @@ async function sbPullUserData(username) {
         market: d.market,
         img: d.image_url
       }));
+      normalizeProductsCaseInPlace();
       localStorage.setItem(getUserScopedKey(SK), JSON.stringify(products));
       localStorage.setItem(SK, JSON.stringify(products));
     }
