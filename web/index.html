@@ -1315,20 +1315,35 @@
       </div>
 
       <div id="settingsTabContentFriends" style="display:none;">
-        <div style="background:rgba(99,102,241,0.08);border:1px solid rgba(99,102,241,0.28);border-radius:10px;padding:10px 12px;font-size:12px;color:var(--txt2);margin-bottom:14px;line-height:1.45;">
-          🛒 <strong>Sadece Market Ürünleri Paylaşılır:</strong> Arkadaşlık kabul edildiğinde iki taraf yalnızca <strong>Market</strong> bölümüne eklenen ürünleri (ve kimin eklediğini) görebilir. Gelir-Gider, bakiye ve yatırım verileriniz tamamen gizli kalır.
+        <div style="background:rgba(99,102,241,0.08);border:1px solid rgba(99,102,241,0.28);border-radius:10px;padding:10px 12px;font-size:12px;color:var(--txt2);margin-bottom:14px;line-height:1.5;">
+          🛡️ <strong>Gizlilik &amp; Güvenlik Politikası:</strong> Giden isteklerde karşı taraf onaylayana kadar hesap kimliği gizli tutulur. Gelen isteklerde ise kimin istek gönderdiği doğrulamanız için gösterilir. Onay sonrası yalnızca <strong>Market</strong> ürünleri paylaşılır; ödeme yöntemi, Gelir-Gider, bakiye ve yatırım verileriniz asla paylaşılmaz.
+        </div>
+
+        <div class="friend-sec-panel">
+          <div class="friend-sec-row">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;flex:1;">
+              <input type="checkbox" id="settingAllowFriendReqCheckbox" onchange="toggleAllowFriendRequestsSetting(event)" style="accent-color:var(--pri);width:16px;height:16px;" />
+              <span style="font-size:12.5px;font-weight:700;color:var(--txt);">🛡️ Yeni Arkadaşlık İsteklerini Kabul Et</span>
+            </label>
+            <span id="settingAllowFriendReqBadge" class="friend-sec-badge active">Açık</span>
+          </div>
+          <div class="friend-sec-row" style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--bdr);">
+            <div style="font-size:11.5px;color:var(--txt3);line-height:1.4;flex:1;">ID kodunuz istenmeyen kişilerle paylaşıldıysa yenileyebilirsiniz. Mevcut arkadaşlarınız korunur.</div>
+            <button type="button" class="btn-sec" style="padding:5px 10px;font-size:11.5px;white-space:nowrap;" onclick="rotateMyFriendId()">🔄 ID Kodunu Yenile</button>
+          </div>
         </div>
 
         <div style="margin-bottom:16px;">
           <label for="friendIdInput" style="font-size:12px;color:var(--txt);font-weight:600;display:block;margin-bottom:6px;">Arkadaş Ekle (Kullanıcı ID ile)</label>
           <div style="display:flex;gap:8px;">
-            <input type="text" id="friendIdInput" placeholder="ör: MT-7K4M92" autocomplete="off" style="flex:1;font-family:monospace;text-transform:uppercase;letter-spacing:0.8px;background:var(--bg-surface2);border:1px solid var(--bdr);color:var(--txt);padding:9px 12px;border-radius:8px;font-size:13.5px;" />
+            <input type="text" id="friendIdInput" placeholder="ör: MT-7K4M92" maxlength="9" autocomplete="off" style="flex:1;font-family:monospace;text-transform:uppercase;letter-spacing:0.8px;background:var(--bg-surface2);border:1px solid var(--bdr);color:var(--txt);padding:9px 12px;border-radius:8px;font-size:13.5px;" />
             <button type="button" class="btn-pri" style="width:auto;white-space:nowrap;padding:9px 14px;font-size:12.5px;" onclick="sendFriendRequest()">➕ İstek Gönder</button>
           </div>
+          <div id="friendsErrorBox" class="form-err-box" role="alert" style="display:none"></div>
         </div>
 
         <div id="friendsIncomingWrap" style="margin-bottom:14px;display:none;">
-          <div style="font-size:12px;font-weight:700;color:var(--amber);margin-bottom:8px;">📩 Gelen Arkadaşlık İstekleri</div>
+          <div style="font-size:12px;font-weight:700;color:var(--amber);margin-bottom:8px;">📩 Gelen Arkadaşlık İstekleri (Kimden Geldiği)</div>
           <div id="friendsIncomingList" class="friends-list"></div>
         </div>
 
@@ -1337,9 +1352,14 @@
           <div id="friendsAcceptedList" class="friends-list"></div>
         </div>
 
-        <div id="friendsOutgoingWrap" style="display:none;">
-          <div style="font-size:12px;font-weight:700;color:var(--txt3);margin-bottom:8px;">⏳ Gönderilen Bekleyen İstekler</div>
+        <div id="friendsOutgoingWrap" style="margin-bottom:14px;display:none;">
+          <div style="font-size:12px;font-weight:700;color:var(--txt3);margin-bottom:8px;">⏳ Gönderilen Bekleyen İstekler (Kimlik Onaylanana Kadar Gizli)</div>
           <div id="friendsOutgoingList" class="friends-list"></div>
+        </div>
+
+        <div id="friendsBlockedWrap" style="display:none;">
+          <div style="font-size:12px;font-weight:700;color:var(--err);margin-bottom:8px;">🚫 Engellenen Kullanıcılar</div>
+          <div id="friendsBlockedList" class="friends-list"></div>
         </div>
       </div>
     </div>
@@ -4349,7 +4369,7 @@ function openUserSettingsModal() {
   if (userDisplay) userDisplay.textContent = formatUserName(user.username);
 
   const fidEl = document.getElementById('settingsFriendIdDisplay');
-  if (fidEl) fidEl.textContent = user.friendId || computeUserFriendId(user.username);
+  if (fidEl) fidEl.textContent = getCurrentUserFriendId(user.username);
 
   const qEl = document.getElementById('settingsSecQQuestion');
   if (qEl) qEl.textContent = user.secQ || 'En sevdiğin renk?';
@@ -4398,6 +4418,7 @@ function switchSettingsTab(tabName) {
   if (btnFriends) { if (tabName === 'friends') btnFriends.classList.add('active'); else btnFriends.classList.remove('active'); }
 
   if (tabName === 'friends') {
+    clearFormError('friendsErrorBox');
     loadFriendships();
     renderFriendsSettingsUI();
     if (typeof sbSyncFriendships === 'function') {
@@ -4407,11 +4428,103 @@ function switchSettingsTab(tabName) {
 }
 
 const FRIENDS_KEY = 'mt_friendships_v1';
+const FRIEND_RL_PREFIX = 'mt_friend_rl_v1_';
+const FRIEND_ID_REGEX = /^MT-[A-Z0-9]{6}$/;
+const FRIEND_REQ_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const FRIEND_RL_MAX_FAILS = 5;
+const FRIEND_RL_WINDOW_MS = 10 * 60 * 1000;
+const FRIEND_RL_COOLDOWN_MS = 5 * 60 * 1000;
+const FRIEND_MAX_PENDING_OUTGOING = 10;
 let friendshipsData = [];
 let friendProducts = [];
 
 function normalizeFriendUsername(u) {
   return String(u || '').trim().toLowerCase();
+}
+
+function getCurrentUserFriendId(username) {
+  const uname = normalizeFriendUsername(username || localStorage.getItem(AUTH_KEY));
+  if (!uname) return 'MT-000000';
+  loadUsers();
+  const user = (usersList || []).find(u => normalizeFriendUsername(u.username) === uname);
+  if (user && user.friendId && FRIEND_ID_REGEX.test(String(user.friendId).toUpperCase())) {
+    return String(user.friendId).toUpperCase();
+  }
+  return computeUserFriendId(uname).toUpperCase();
+}
+
+function generateRandomFriendId() {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let bytes = new Uint8Array(6);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < 6; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  let code = '';
+  for (let i = 0; i < 6; i++) code += alphabet[bytes[i] % alphabet.length];
+  return 'MT-' + code;
+}
+
+function getFriendRateLimitState(username) {
+  const uname = normalizeFriendUsername(username || localStorage.getItem(AUTH_KEY));
+  if (!uname) return { fails: [], lockUntil: 0 };
+  try {
+    const raw = localStorage.getItem(FRIEND_RL_PREFIX + uname);
+    const parsed = JSON.parse(raw);
+    if (parsed && Array.isArray(parsed.fails)) {
+      return { fails: parsed.fails, lockUntil: Number(parsed.lockUntil) || 0 };
+    }
+  } catch(e) {}
+  return { fails: [], lockUntil: 0 };
+}
+
+function saveFriendRateLimitState(username, state) {
+  const uname = normalizeFriendUsername(username || localStorage.getItem(AUTH_KEY));
+  if (!uname) return;
+  safeStorageSet(FRIEND_RL_PREFIX + uname, state);
+}
+
+function checkFriendRateLimit(username) {
+  const now = Date.now();
+  const st = getFriendRateLimitState(username);
+  if (st.lockUntil && st.lockUntil > now) {
+    const remSec = Math.ceil((st.lockUntil - now) / 1000);
+    const min = Math.floor(remSec / 60);
+    const sec = remSec % 60;
+    const waitStr = min > 0 ? `${min} dk ${sec} sn` : `${sec} sn`;
+    return { allowed: false, reason: `Çok fazla başarısız deneme yapıldı. Güvenlik nedeniyle ${waitStr} sonra tekrar deneyin.` };
+  }
+  return { allowed: true, reason: '' };
+}
+
+function recordFriendFailedAttempt(username) {
+  const now = Date.now();
+  const st = getFriendRateLimitState(username);
+  const recent = (st.fails || []).filter(ts => (now - ts) < FRIEND_RL_WINDOW_MS);
+  recent.push(now);
+  let lockUntil = 0;
+  if (recent.length >= FRIEND_RL_MAX_FAILS) {
+    lockUntil = now + FRIEND_RL_COOLDOWN_MS;
+  }
+  saveFriendRateLimitState(username, { fails: recent, lockUntil });
+}
+
+function resetFriendRateLimit(username) {
+  saveFriendRateLimitState(username, { fails: [], lockUntil: 0 });
+}
+
+function pruneExpiredFriendRequests() {
+  const now = Date.now();
+  const before = (friendshipsData || []).length;
+  friendshipsData = (friendshipsData || []).filter(f => {
+    if (!f) return false;
+    if (f.status !== 'pending') return true;
+    const createdTs = f.createdAt ? new Date(f.createdAt).getTime() : 0;
+    if (!createdTs || isNaN(createdTs)) return true;
+    return (now - createdTs) <= FRIEND_REQ_TTL_MS;
+  });
+  return friendshipsData.length !== before;
 }
 
 function loadFriendships() {
@@ -4422,14 +4535,51 @@ function loadFriendships() {
   } catch(e) {
     friendshipsData = [];
   }
+  if (pruneExpiredFriendRequests()) {
+    safeStorageSet(FRIENDS_KEY, friendshipsData);
+  }
   updateFriendPendingBadges();
 }
 
 function saveFriendships() {
-  try {
-    localStorage.setItem(FRIENDS_KEY, JSON.stringify(friendshipsData));
-  } catch(e) {}
+  const res = safeStorageSet(FRIENDS_KEY, friendshipsData);
   updateFriendPendingBadges();
+  return res;
+}
+
+function getBlockedUsers(username) {
+  const me = normalizeFriendUsername(username || localStorage.getItem(AUTH_KEY));
+  if (!me) return [];
+  return (friendshipsData || []).filter(f => {
+    if (!f || f.status !== 'blocked') return false;
+    const blocker = normalizeFriendUsername(f.blockedBy || f.requester);
+    return blocker === me;
+  }).map(f => {
+    const req = normalizeFriendUsername(f.requester);
+    const rec = normalizeFriendUsername(f.recipient);
+    const target = req === me ? rec : req;
+    const targetId = req === me
+      ? (f.recipientFriendId || getCurrentUserFriendId(rec))
+      : (f.requesterFriendId || getCurrentUserFriendId(req));
+    return {
+      friendshipId: f.id,
+      username: target,
+      displayName: formatUserName(target),
+      friendId: targetId
+    };
+  });
+}
+
+function getBlockRecordBetween(u1, u2) {
+  const a = normalizeFriendUsername(u1);
+  const b = normalizeFriendUsername(u2);
+  if (!a || !b) return null;
+  return (friendshipsData || []).find(f => {
+    if (!f || f.status !== 'blocked') return false;
+    const req = normalizeFriendUsername(f.requester);
+    const rec = normalizeFriendUsername(f.recipient);
+    return (req === a && rec === b) || (req === b && rec === a);
+  }) || null;
 }
 
 function getAcceptedFriends(username) {
@@ -4445,12 +4595,12 @@ function getAcceptedFriends(username) {
     let otherId = null;
     if (req === me && rec && rec !== me) {
       other = rec;
-      otherId = f.recipientFriendId || computeUserFriendId(rec);
+      otherId = f.recipientFriendId || getCurrentUserFriendId(rec);
     } else if (rec === me && req && req !== me) {
       other = req;
-      otherId = f.requesterFriendId || computeUserFriendId(req);
+      otherId = f.requesterFriendId || getCurrentUserFriendId(req);
     }
-    if (other && !seen.has(other)) {
+    if (other && !seen.has(other) && !getBlockRecordBetween(me, other)) {
       seen.add(other);
       out.push({
         friendshipId: f.id,
@@ -4467,7 +4617,7 @@ function getIncomingFriendRequests(username) {
   const me = normalizeFriendUsername(username || localStorage.getItem(AUTH_KEY));
   if (!me) return [];
   return (friendshipsData || []).filter(f =>
-    f && f.status === 'pending' && normalizeFriendUsername(f.recipient) === me
+    f && f.status === 'pending' && normalizeFriendUsername(f.recipient) === me && !getBlockRecordBetween(me, f.requester)
   );
 }
 
@@ -4475,7 +4625,7 @@ function getOutgoingFriendRequests(username) {
   const me = normalizeFriendUsername(username || localStorage.getItem(AUTH_KEY));
   if (!me) return [];
   return (friendshipsData || []).filter(f =>
-    f && f.status === 'pending' && normalizeFriendUsername(f.requester) === me
+    f && f.status === 'pending' && normalizeFriendUsername(f.requester) === me && !getBlockRecordBetween(me, f.recipient)
   );
 }
 
@@ -4491,9 +4641,7 @@ function updateFriendPendingBadges() {
 function copyMyFriendId() {
   const activeUser = localStorage.getItem(AUTH_KEY);
   if (!activeUser) return;
-  loadUsers();
-  const user = usersList.find(u => u.username.toLowerCase() === activeUser.toLowerCase());
-  const code = (user && user.friendId) ? user.friendId : computeUserFriendId(activeUser);
+  const code = getCurrentUserFriendId(activeUser);
   try {
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(code);
@@ -4502,33 +4650,101 @@ function copyMyFriendId() {
   toast(`✓ Kullanıcı ID kopyalandı: ${code}`, 'ok');
 }
 
+async function rotateMyFriendId() {
+  clearFormError('friendsErrorBox');
+  const activeUser = normalizeFriendUsername(localStorage.getItem(AUTH_KEY));
+  if (!activeUser) return;
+  if (!confirm('Kullanıcı ID kodunuz yenilensin mi? Eski ID kodunuz geçersiz olur, ancak mevcut arkadaşlarınız korunur.')) return;
+  loadUsers();
+  const user = (usersList || []).find(u => normalizeFriendUsername(u.username) === activeUser);
+  if (!user) {
+    showFormError('friendsErrorBox', '❌ ID yenilenemedi: Aktif kullanıcı kaydı bulunamadı.');
+    return;
+  }
+  const existingCodes = new Set((usersList || []).map(u => String(u.friendId || computeUserFriendId(u.username)).toUpperCase()));
+  let newCode = generateRandomFriendId();
+  for (let i = 0; i < 10 && existingCodes.has(newCode); i++) {
+    newCode = generateRandomFriendId();
+  }
+  const prevCode = user.friendId || computeUserFriendId(user.username);
+  user.friendId = newCode;
+  const uSave = safeStorageSet(USERS_KEY, usersList);
+  if (!uSave.ok) {
+    user.friendId = prevCode;
+    showFormError('friendsErrorBox', `❌ ID yenilenemedi: ${uSave.reason}`);
+    return;
+  }
+  loadFriendships();
+  let frChanged = false;
+  (friendshipsData || []).forEach(f => {
+    if (!f || f.status !== 'accepted') return;
+    if (normalizeFriendUsername(f.requester) === activeUser) { f.requesterFriendId = newCode; frChanged = true; }
+    if (normalizeFriendUsername(f.recipient) === activeUser) { f.recipientFriendId = newCode; frChanged = true; }
+  });
+  if (frChanged) {
+    saveFriendships();
+  }
+  if (typeof sbSyncUserToCloud === 'function') await sbSyncUserToCloud(user);
+  const fidEl = document.getElementById('settingsFriendIdDisplay');
+  if (fidEl) fidEl.textContent = newCode;
+  renderFriendsSettingsUI();
+  toast(`✓ Yeni Kullanıcı ID kodunuz oluşturuldu: ${newCode}`, 'ok');
+}
+
+async function toggleAllowFriendRequestsSetting(event) {
+  clearFormError('friendsErrorBox');
+  const activeUser = normalizeFriendUsername(localStorage.getItem(AUTH_KEY));
+  if (!activeUser) return;
+  const allowed = Boolean(event && event.target ? event.target.checked : true);
+  loadUsers();
+  const user = (usersList || []).find(u => normalizeFriendUsername(u.username) === activeUser);
+  if (!user) return;
+  const prevVal = user.allowFriendRequests;
+  user.allowFriendRequests = allowed;
+  const uSave = safeStorageSet(USERS_KEY, usersList);
+  if (!uSave.ok) {
+    user.allowFriendRequests = prevVal;
+    if (event && event.target) event.target.checked = prevVal !== false;
+    showFormError('friendsErrorBox', `❌ Gizlilik ayarı kaydedilemedi: ${uSave.reason}`);
+    return;
+  }
+  if (typeof sbSyncUserToCloud === 'function') await sbSyncUserToCloud(user);
+  renderFriendsSettingsUI();
+  toast(allowed ? '🛡️ Yeni arkadaşlık istekleri kabul ediliyor.' : '🔒 Yeni arkadaşlık istekleri kapatıldı (mevcut arkadaşlarınız etkilenmez).', 'ok');
+}
+
 async function findUserByFriendId(rawCode) {
   const cleanCode = String(rawCode || '').trim().toUpperCase().replace(/\s+/g, '');
-  if (!cleanCode) return null;
+  if (!FRIEND_ID_REGEX.test(cleanCode)) return null;
   loadUsers();
-  const localMatch = usersList.find(u => {
+  const localMatch = (usersList || []).find(u => {
     const uCode = (u.friendId || computeUserFriendId(u.username)).toUpperCase();
     return uCode === cleanCode;
   });
   if (localMatch) {
     return {
       username: normalizeFriendUsername(localMatch.username),
-      friendId: (localMatch.friendId || computeUserFriendId(localMatch.username)).toUpperCase()
+      friendId: (localMatch.friendId || computeUserFriendId(localMatch.username)).toUpperCase(),
+      allowFriendRequests: localMatch.allowFriendRequests !== false
     };
   }
   if (typeof initSupabase === 'function') {
     try {
       const sb = await initSupabase();
       if (sb) {
-        const { data } = await sb.from('mt_users').select('username');
+        const { data } = await sb.from('mt_users').select('username, friend_id, allow_friend_requests');
         if (Array.isArray(data)) {
           for (const row of data) {
             if (!row || !row.username) continue;
             const uname = normalizeFriendUsername(row.username);
             if (!isLocalEnv() && uname.startsWith('local_')) continue;
-            const code = computeUserFriendId(uname).toUpperCase();
+            const code = String(row.friend_id || computeUserFriendId(uname)).toUpperCase();
             if (code === cleanCode) {
-              return { username: uname, friendId: code };
+              return {
+                username: uname,
+                friendId: code,
+                allowFriendRequests: row.allow_friend_requests !== false
+              };
             }
           }
         }
@@ -4539,32 +4755,73 @@ async function findUserByFriendId(rawCode) {
 }
 
 async function sendFriendRequest() {
+  clearFormError('friendsErrorBox');
   const activeUser = normalizeFriendUsername(localStorage.getItem(AUTH_KEY));
   if (!activeUser) return;
-  const inp = document.getElementById('friendIdInput');
-  const rawCode = inp ? inp.value.trim().toUpperCase().replace(/\s+/g, '') : '';
-  if (!rawCode) {
-    toast('Lütfen arkadaşınızın Kullanıcı ID kodunu girin (ör: MT-XXXXXX).', 'err');
-    return;
-  }
-  const myCode = computeUserFriendId(activeUser).toUpperCase();
-  if (rawCode === myCode) {
-    toast('Kendi Kullanıcı ID\'nize arkadaşlık isteği gönderemezsiniz.', 'err');
+
+  const rl = checkFriendRateLimit(activeUser);
+  if (!rl.allowed) {
+    showFormError('friendsErrorBox', `❌ ${rl.reason}`);
     return;
   }
 
-  const target = await findUserByFriendId(rawCode);
-  if (!target || !target.username) {
-    toast(`"${rawCode}" ID\'sine sahip kullanıcı bulunamadı. ID\'yi kontrol edip tekrar deneyin.`, 'err');
+  const inp = document.getElementById('friendIdInput');
+  const rawCode = inp ? inp.value.trim().toUpperCase().replace(/\s+/g, '') : '';
+  if (!rawCode) {
+    showFormError('friendsErrorBox', '❌ İstek gönderilemedi: Lütfen arkadaşınızın Kullanıcı ID kodunu girin (ör: MT-7K4M92).');
     return;
   }
-  if (target.username === activeUser) {
-    toast('Kendinize arkadaşlık isteği gönderemezsiniz.', 'err');
+  if (!FRIEND_ID_REGEX.test(rawCode)) {
+    showFormError('friendsErrorBox', '❌ İstek gönderilemedi: Geçersiz ID formatı. Kod "MT-XXXXXX" biçiminde (6 karakter) olmalıdır.');
+    return;
+  }
+
+  const myCode = getCurrentUserFriendId(activeUser);
+  if (rawCode === myCode) {
+    showFormError('friendsErrorBox', '❌ İstek gönderilemedi: Kendi Kullanıcı ID kodunuza arkadaşlık isteği gönderemezsiniz.');
     return;
   }
 
   loadFriendships();
+  const outgoingCount = getOutgoingFriendRequests(activeUser).length;
+  if (outgoingCount >= FRIEND_MAX_PENDING_OUTGOING) {
+    showFormError('friendsErrorBox', `❌ İstek gönderilemedi: Aynı anda en fazla ${FRIEND_MAX_PENDING_OUTGOING} bekleyen giden isteğiniz olabilir.`);
+    return;
+  }
+
+  const target = await findUserByFriendId(rawCode);
+  const genericDeniedMsg = '❌ İstek gönderilemedi: Kullanıcı ID geçersiz, yeni isteklere kapalı veya erişilemiyor.';
+
+  if (!target || !target.username) {
+    recordFriendFailedAttempt(activeUser);
+    showFormError('friendsErrorBox', genericDeniedMsg);
+    return;
+  }
+  if (target.username === activeUser) {
+    showFormError('friendsErrorBox', '❌ İstek gönderilemedi: Kendinize arkadaşlık isteği gönderemezsiniz.');
+    return;
+  }
+
+  const blockRec = getBlockRecordBetween(activeUser, target.username);
+  if (blockRec) {
+    const blocker = normalizeFriendUsername(blockRec.blockedBy || blockRec.requester);
+    if (blocker === activeUser) {
+      showFormError('friendsErrorBox', '❌ İstek gönderilemedi: Bu kullanıcı engellenenler listenizde. İstek göndermek için önce engeli kaldırın.');
+    } else {
+      recordFriendFailedAttempt(activeUser);
+      showFormError('friendsErrorBox', genericDeniedMsg);
+    }
+    return;
+  }
+
+  if (target.allowFriendRequests === false) {
+    recordFriendFailedAttempt(activeUser);
+    showFormError('friendsErrorBox', genericDeniedMsg);
+    return;
+  }
+
   const existing = friendshipsData.find(f => {
+    if (!f || f.status === 'blocked') return false;
     const req = normalizeFriendUsername(f.requester);
     const rec = normalizeFriendUsername(f.recipient);
     return (req === activeUser && rec === target.username) || (req === target.username && rec === activeUser);
@@ -4572,21 +4829,21 @@ async function sendFriendRequest() {
 
   if (existing) {
     if (existing.status === 'accepted') {
-      toast(`${formatUserName(target.username)} zaten arkadaşınız!`, 'ok');
+      toast('ℹ️ Bu kullanıcı zaten arkadaş listenizde.', 'ok');
       return;
     }
     if (existing.status === 'pending') {
       if (normalizeFriendUsername(existing.recipient) === activeUser) {
-        await respondFriendRequest(existing.id, 'accepted');
-        if (inp) inp.value = '';
+        showFormError('friendsErrorBox', '📩 Bu kullanıcı size zaten arkadaşlık isteği göndermiş. Yukarıdaki "Gelen Arkadaşlık İstekleri" bölümünden onaylayabilirsiniz.');
         return;
       }
-      toast(`${formatUserName(target.username)} kullanıcısına zaten bekleyen isteğiniz var.`, 'err');
+      showFormError('friendsErrorBox', `⏳ ${rawCode} koduna zaten onay bekleyen bir isteğiniz var.`);
       return;
     }
     friendshipsData = friendshipsData.filter(f => f.id !== existing.id);
   }
 
+  const prevSnapshot = friendshipsData.slice();
   const record = {
     id: 'fr_' + uid(),
     requester: activeUser,
@@ -4597,77 +4854,221 @@ async function sendFriendRequest() {
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   };
+
   friendshipsData.push(record);
-  saveFriendships();
+  const saveRes = saveFriendships();
+  if (!saveRes.ok) {
+    friendshipsData = prevSnapshot;
+    showFormError('friendsErrorBox', `❌ İstek gönderilemedi: ${saveRes.reason}`);
+    return;
+  }
+
+  resetFriendRateLimit(activeUser);
   if (typeof sbUpsertFriendship === 'function') await sbUpsertFriendship(record);
   if (inp) inp.value = '';
   renderFriendsSettingsUI();
-  toast(`✓ ${formatUserName(target.username)} (${target.friendId}) kullanıcısına arkadaşlık isteği gönderildi!`, 'ok');
+  toast(`✓ ${target.friendId} koduna arkadaşlık isteği gönderildi. Karşı taraf onaylayana kadar hesap kimliği gizli tutulur.`, 'ok');
 }
 
 async function respondFriendRequest(friendshipId, newStatus) {
+  clearFormError('friendsErrorBox');
+  const activeUser = normalizeFriendUsername(localStorage.getItem(AUTH_KEY));
+  if (!activeUser) return;
   loadFriendships();
   const rec = friendshipsData.find(f => String(f.id) === String(friendshipId));
-  if (!rec) return;
+  if (!rec) {
+    showFormError('friendsErrorBox', '❌ İşlem başarısız: Arkadaşlık isteği bulunamadı veya süresi doldu.');
+    return;
+  }
+  if (rec.status !== 'pending' || normalizeFriendUsername(rec.recipient) !== activeUser) {
+    showFormError('friendsErrorBox', '❌ Yetkisiz işlem: Yalnızca size gelen bekleyen istekleri yanıtlayabilirsiniz.');
+    return;
+  }
+
+  const prevSnapshot = JSON.parse(JSON.stringify(friendshipsData));
   if (newStatus === 'accepted') {
     rec.status = 'accepted';
     rec.updatedAt = new Date().toISOString();
-    saveFriendships();
+    const saveRes = saveFriendships();
+    if (!saveRes.ok) {
+      friendshipsData = prevSnapshot;
+      showFormError('friendsErrorBox', `❌ İstek onaylanamadı: ${saveRes.reason}`);
+      return;
+    }
     if (typeof sbUpsertFriendship === 'function') await sbUpsertFriendship(rec);
     loadFriendProducts();
     if (typeof sbPullFriendProducts === 'function') await sbPullFriendProducts();
     renderAll();
     renderFriendsSettingsUI();
-    toast(`✓ ${formatUserName(rec.requester)} ile arkadaş oldunuz! Artık Market ürünlerini karşılıklı görebilirsiniz.`, 'ok');
+    toast(`✓ ${formatUserName(rec.requester)} ile arkadaş oldunuz! Artık yalnızca Market ürünlerini karşılıklı görebilirsiniz.`, 'ok');
   } else {
     friendshipsData = friendshipsData.filter(f => String(f.id) !== String(friendshipId));
-    saveFriendships();
+    const saveRes = saveFriendships();
+    if (!saveRes.ok) {
+      friendshipsData = prevSnapshot;
+      showFormError('friendsErrorBox', `❌ İstek reddedilemedi: ${saveRes.reason}`);
+      return;
+    }
     if (typeof sbDeleteFriendshipRemote === 'function') await sbDeleteFriendshipRemote(friendshipId);
     renderFriendsSettingsUI();
     toast('Arkadaşlık isteği reddedildi.', 'ok');
   }
 }
 
+async function blockFriendUser(targetUsername, targetFriendId, existingFriendshipId) {
+  clearFormError('friendsErrorBox');
+  const activeUser = normalizeFriendUsername(localStorage.getItem(AUTH_KEY));
+  const target = normalizeFriendUsername(targetUsername);
+  if (!activeUser || !target || target === activeUser) return;
+  if (!confirm(`${formatUserName(target)} engellensin mi? Market paylaşımı derhal durdurulur ve bu kullanıcı size bir daha arkadaşlık isteği gönderemez.`)) return;
+
+  loadFriendships();
+  const prevSnapshot = JSON.parse(JSON.stringify(friendshipsData));
+  const toDeleteRemote = friendshipsData.filter(f => {
+    const req = normalizeFriendUsername(f.requester);
+    const rec = normalizeFriendUsername(f.recipient);
+    return (req === activeUser && rec === target) || (req === target && rec === activeUser);
+  });
+
+  friendshipsData = friendshipsData.filter(f => {
+    const req = normalizeFriendUsername(f.requester);
+    const rec = normalizeFriendUsername(f.recipient);
+    return !((req === activeUser && rec === target) || (req === target && rec === activeUser));
+  });
+
+  const blockRecord = {
+    id: existingFriendshipId ? String(existingFriendshipId) : ('blk_' + uid()),
+    requester: activeUser,
+    recipient: target,
+    requesterFriendId: getCurrentUserFriendId(activeUser),
+    recipientFriendId: (targetFriendId || getCurrentUserFriendId(target)).toUpperCase(),
+    status: 'blocked',
+    blockedBy: activeUser,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  };
+  friendshipsData.push(blockRecord);
+
+  const saveRes = saveFriendships();
+  if (!saveRes.ok) {
+    friendshipsData = prevSnapshot;
+    showFormError('friendsErrorBox', `❌ Engelleme kaydedilemedi: ${saveRes.reason}`);
+    return;
+  }
+
+  for (const oldRec of toDeleteRemote) {
+    if (String(oldRec.id) !== String(blockRecord.id) && typeof sbDeleteFriendshipRemote === 'function') {
+      await sbDeleteFriendshipRemote(oldRec.id);
+    }
+  }
+  if (typeof sbUpsertFriendship === 'function') await sbUpsertFriendship(blockRecord);
+  loadFriendProducts();
+  renderAll();
+  renderFriendsSettingsUI();
+  toast(`🚫 ${formatUserName(target)} engellendi. Market paylaşımı sonlandırıldı.`, 'ok');
+}
+
+async function unblockFriendUser(friendshipId) {
+  clearFormError('friendsErrorBox');
+  const activeUser = normalizeFriendUsername(localStorage.getItem(AUTH_KEY));
+  if (!activeUser) return;
+  loadFriendships();
+  const rec = friendshipsData.find(f => String(f.id) === String(friendshipId));
+  if (!rec || rec.status !== 'blocked') return;
+  const blocker = normalizeFriendUsername(rec.blockedBy || rec.requester);
+  if (blocker !== activeUser) {
+    showFormError('friendsErrorBox', '❌ Yetkisiz işlem: Yalnızca kendi koyduğunuz engeli kaldırabilirsiniz.');
+    return;
+  }
+  const prevSnapshot = friendshipsData.slice();
+  friendshipsData = friendshipsData.filter(f => String(f.id) !== String(friendshipId));
+  const saveRes = saveFriendships();
+  if (!saveRes.ok) {
+    friendshipsData = prevSnapshot;
+    showFormError('friendsErrorBox', `❌ Engel kaldırılamadı: ${saveRes.reason}`);
+    return;
+  }
+  if (typeof sbDeleteFriendshipRemote === 'function') await sbDeleteFriendshipRemote(friendshipId);
+  renderFriendsSettingsUI();
+  toast('✓ Kullanıcı engeli kaldırıldı.', 'ok');
+}
+
 async function removeFriendship(friendshipId) {
+  clearFormError('friendsErrorBox');
+  const activeUser = normalizeFriendUsername(localStorage.getItem(AUTH_KEY));
+  if (!activeUser) return;
   loadFriendships();
   const rec = friendshipsData.find(f => String(f.id) === String(friendshipId));
   if (!rec) return;
-  const activeUser = normalizeFriendUsername(localStorage.getItem(AUTH_KEY));
-  const other = normalizeFriendUsername(rec.requester) === activeUser ? rec.recipient : rec.requester;
+  const req = normalizeFriendUsername(rec.requester);
+  const rcpt = normalizeFriendUsername(rec.recipient);
+  if (req !== activeUser && rcpt !== activeUser) {
+    showFormError('friendsErrorBox', '❌ Yetkisiz işlem: Bu kayıt üzerinde yetkiniz yok.');
+    return;
+  }
+  const other = req === activeUser ? rec.recipient : rec.requester;
   const isPending = rec.status === 'pending';
   if (!isPending && !confirm(`${formatUserName(other)} arkadaşlıktan çıkarılsın mı? Market ürün paylaşımı iki taraflı olarak duracaktır.`)) return;
+
+  const prevSnapshot = friendshipsData.slice();
   friendshipsData = friendshipsData.filter(f => String(f.id) !== String(friendshipId));
-  saveFriendships();
+  const saveRes = saveFriendships();
+  if (!saveRes.ok) {
+    friendshipsData = prevSnapshot;
+    showFormError('friendsErrorBox', `❌ İşlem kaydedilemedi: ${saveRes.reason}`);
+    return;
+  }
   if (typeof sbDeleteFriendshipRemote === 'function') await sbDeleteFriendshipRemote(friendshipId);
   loadFriendProducts();
   renderAll();
   renderFriendsSettingsUI();
-  toast(isPending ? 'Gönderilen istek iptal edildi.' : `${formatUserName(other)} arkadaşlıktan çıkarıldı.`, 'ok');
+  toast(isPending ? 'Gönderilen bekleyen istek iptal edildi.' : `${formatUserName(other)} arkadaşlıktan çıkarıldı.`, 'ok');
 }
 
 function renderFriendsSettingsUI() {
   loadFriendships();
+  const activeUser = normalizeFriendUsername(localStorage.getItem(AUTH_KEY));
+  loadUsers();
+  const meUser = (usersList || []).find(u => normalizeFriendUsername(u.username) === activeUser) || {};
+  const allowReq = meUser.allowFriendRequests !== false;
+
+  const allowCb = document.getElementById('settingAllowFriendReqCheckbox');
+  if (allowCb) allowCb.checked = allowReq;
+  const allowBadge = document.getElementById('settingAllowFriendReqBadge');
+  if (allowBadge) {
+    allowBadge.textContent = allowReq ? 'Açık' : 'Kapalı';
+    allowBadge.className = 'friend-sec-badge ' + (allowReq ? 'active' : 'off');
+  }
+  const fidEl = document.getElementById('settingsFriendIdDisplay');
+  if (fidEl && activeUser) fidEl.textContent = getCurrentUserFriendId(activeUser);
+
   const incoming = getIncomingFriendRequests();
   const accepted = getAcceptedFriends();
   const outgoing = getOutgoingFriendRequests();
+  const blocked = getBlockedUsers();
 
   const incWrap = document.getElementById('friendsIncomingWrap');
   const incList = document.getElementById('friendsIncomingList');
   if (incWrap && incList) {
     if (incoming.length > 0) {
       incWrap.style.display = 'block';
-      incList.innerHTML = incoming.map(f => `
-        <div class="friend-row">
-          <div class="friend-row-info">
-            <div class="friend-row-name">👤 ${x(formatUserName(f.requester))}</div>
-            <div class="friend-row-id">${x(f.requesterFriendId || computeUserFriendId(f.requester))}</div>
+      incList.innerHTML = incoming.map(f => {
+        const senderCode = f.requesterFriendId || getCurrentUserFriendId(f.requester);
+        const sentDate = f.createdAt ? fmtD(String(f.createdAt).slice(0, 10)) : '';
+        return `
+          <div class="friend-row">
+            <div class="friend-row-info">
+              <div class="friend-row-name">👤 ${x(formatUserName(f.requester))} <span style="font-size:10.5px;font-weight:600;color:var(--amber);">istek gönderdi</span></div>
+              <div class="friend-row-id">Gönderen ID: ${x(senderCode)}${sentDate ? ' · ' + x(sentDate) : ''}</div>
+            </div>
+            <div class="friend-row-actions">
+              <button type="button" class="btn-pri" style="width:auto;padding:6px 11px;font-size:12px;" onclick="respondFriendRequest('${xa(f.id)}','accepted')">✓ Kabul Et</button>
+              <button type="button" class="btn-sec" style="padding:6px 9px;font-size:12px;color:var(--err);border-color:rgba(239,68,68,0.35);" onclick="respondFriendRequest('${xa(f.id)}','rejected')">✕ Reddet</button>
+              <button type="button" class="btn-sec" style="padding:6px 9px;font-size:11.5px;color:var(--err);border-color:rgba(239,68,68,0.35);" onclick="blockFriendUser('${xa(f.requester)}','${xa(senderCode)}','${xa(f.id)}')" title="Kullanıcıyı Engelle">🚫 Engelle</button>
+            </div>
           </div>
-          <div class="friend-row-actions">
-            <button type="button" class="btn-pri" style="width:auto;padding:6px 12px;font-size:12px;" onclick="respondFriendRequest('${f.id}','accepted')">✓ Kabul Et</button>
-            <button type="button" class="btn-sec" style="padding:6px 10px;font-size:12px;color:var(--err);border-color:rgba(239,68,68,0.35);" onclick="respondFriendRequest('${f.id}','rejected')">✕ Reddet</button>
-          </div>
-        </div>
-      `).join('');
+        `;
+      }).join('');
     } else {
       incWrap.style.display = 'none';
       incList.innerHTML = '';
@@ -4686,7 +5087,8 @@ function renderFriendsSettingsUI() {
               <div class="friend-row-id">${x(fr.friendId)} · ${cnt} market ürünü</div>
             </div>
             <div class="friend-row-actions">
-              <button type="button" class="btn-sec" style="padding:6px 10px;font-size:11.5px;color:var(--err);border-color:rgba(239,68,68,0.35);" onclick="removeFriendship('${fr.friendshipId}')">Çıkar</button>
+              <button type="button" class="btn-sec" style="padding:6px 10px;font-size:11.5px;color:var(--err);border-color:rgba(239,68,68,0.35);" onclick="removeFriendship('${xa(fr.friendshipId)}')">Çıkar</button>
+              <button type="button" class="btn-sec" style="padding:6px 9px;font-size:11.5px;color:var(--err);border-color:rgba(239,68,68,0.35);" onclick="blockFriendUser('${xa(fr.username)}','${xa(fr.friendId)}','${xa(fr.friendshipId)}')" title="Engelle">🚫</button>
             </div>
           </div>
         `;
@@ -4701,20 +5103,47 @@ function renderFriendsSettingsUI() {
   if (outWrap && outList) {
     if (outgoing.length > 0) {
       outWrap.style.display = 'block';
-      outList.innerHTML = outgoing.map(f => `
+      outList.innerHTML = outgoing.map(f => {
+        const targetCode = f.recipientFriendId || 'MT-??????';
+        const createdTs = f.createdAt ? new Date(f.createdAt).getTime() : Date.now();
+        const remDays = Math.max(1, Math.ceil((FRIEND_REQ_TTL_MS - (Date.now() - createdTs)) / (24 * 60 * 60 * 1000)));
+        return `
+          <div class="friend-row">
+            <div class="friend-row-info">
+              <div class="friend-row-name">🔒 Kimlik Gizli <span style="font-size:11px;font-weight:600;color:var(--txt3);">(Onay bekleniyor)</span></div>
+              <div class="friend-row-id">Hedef ID: ${x(targetCode)} · ${remDays} gün geçerli</div>
+            </div>
+            <div class="friend-row-actions">
+              <button type="button" class="btn-sec" style="padding:6px 10px;font-size:11.5px;" onclick="removeFriendship('${xa(f.id)}')">İptal Et</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    } else {
+      outWrap.style.display = 'none';
+      outList.innerHTML = '';
+    }
+  }
+
+  const blkWrap = document.getElementById('friendsBlockedWrap');
+  const blkList = document.getElementById('friendsBlockedList');
+  if (blkWrap && blkList) {
+    if (blocked.length > 0) {
+      blkWrap.style.display = 'block';
+      blkList.innerHTML = blocked.map(b => `
         <div class="friend-row">
           <div class="friend-row-info">
-            <div class="friend-row-name">⏳ ${x(formatUserName(f.recipient))}</div>
-            <div class="friend-row-id">${x(f.recipientFriendId || computeUserFriendId(f.recipient))} · Onay bekleniyor</div>
+            <div class="friend-row-name">🚫 ${x(b.displayName)}</div>
+            <div class="friend-row-id">${x(b.friendId)} · Engellendi</div>
           </div>
           <div class="friend-row-actions">
-            <button type="button" class="btn-sec" style="padding:6px 10px;font-size:11.5px;" onclick="removeFriendship('${f.id}')">İptal Et</button>
+            <button type="button" class="btn-sec" style="padding:6px 10px;font-size:11.5px;" onclick="unblockFriendUser('${xa(b.friendshipId)}')">Engeli Kaldır</button>
           </div>
         </div>
       `).join('');
     } else {
-      outWrap.style.display = 'none';
-      outList.innerHTML = '';
+      blkWrap.style.display = 'none';
+      blkList.innerHTML = '';
     }
   }
 }
@@ -4741,13 +5170,18 @@ function loadFriendProducts() {
       if (seenIds.has(compositeId)) return;
       seenIds.add(compositeId);
       merged.push({
-        ...p,
         id: compositeId,
         originalId: pid,
         name: formatTrLabel(p.name),
         market: formatTrLabel(p.market || ''),
         brand: formatTrLabel(p.brand || ''),
+        weight: cleanLabel(p.weight || ''),
         category: resolveCanonicalCategory(p.category || ''),
+        price: Number(p.price || 0),
+        date: p.date || '',
+        note: p.note || '',
+        img: p.img || null,
+        createdAt: p.createdAt || '',
         isFriendProduct: true,
         ownerUsername: fr.username,
         ownerDisplayName: fr.displayName,
@@ -4761,7 +5195,7 @@ function loadFriendProducts() {
 function getVisibleMarketProducts() {
   const activeUser = normalizeFriendUsername(localStorage.getItem(AUTH_KEY)) || 'admin';
   const myDisplay = formatUserName(activeUser);
-  const myFriendId = computeUserFriendId(activeUser);
+  const myFriendId = getCurrentUserFriendId(activeUser);
   const mine = (products || []).map(p => ({
     ...p,
     isFriendProduct: false,
@@ -9554,17 +9988,24 @@ async function sbPullUserData(username) {
 async function sbUpsertFriendship(record) {
   const sb = await initSupabase();
   if (!sb || !record || !record.id) return;
+  const baseRow = {
+    id: String(record.id),
+    requester: getDbUsername(record.requester),
+    recipient: getDbUsername(record.recipient),
+    requester_friend_id: record.requesterFriendId || getCurrentUserFriendId(record.requester),
+    recipient_friend_id: record.recipientFriendId || getCurrentUserFriendId(record.recipient),
+    status: record.status || 'pending',
+    created_at: record.createdAt || new Date().toISOString(),
+    updated_at: record.updatedAt || new Date().toISOString()
+  };
+  const extendedRow = Object.assign({}, baseRow, {
+    blocked_by: record.blockedBy ? getDbUsername(record.blockedBy) : null
+  });
   try {
-    await sb.from('mt_friendships').upsert({
-      id: String(record.id),
-      requester: getDbUsername(record.requester),
-      recipient: getDbUsername(record.recipient),
-      requester_friend_id: record.requesterFriendId || computeUserFriendId(record.requester),
-      recipient_friend_id: record.recipientFriendId || computeUserFriendId(record.recipient),
-      status: record.status || 'pending',
-      created_at: record.createdAt || new Date().toISOString(),
-      updated_at: record.updatedAt || new Date().toISOString()
-    });
+    const res = await sb.from('mt_friendships').upsert(extendedRow);
+    if (res && res.error) {
+      await sb.from('mt_friendships').upsert(baseRow);
+    }
   } catch(e) {}
 }
 
@@ -9595,18 +10036,23 @@ async function sbSyncFriendships() {
       if (!r || !r.id) return;
       const cleanReq = isLocalEnv() ? r.requester : String(r.requester || '').replace(/^local_/, '');
       const cleanRec = isLocalEnv() ? r.recipient : String(r.recipient || '').replace(/^local_/, '');
+      const cleanBlocker = r.blocked_by
+        ? (isLocalEnv() ? r.blocked_by : String(r.blocked_by).replace(/^local_/, ''))
+        : '';
       map.set(String(r.id), {
         id: String(r.id),
         requester: normalizeFriendUsername(cleanReq),
         recipient: normalizeFriendUsername(cleanRec),
-        requesterFriendId: r.requester_friend_id || computeUserFriendId(cleanReq),
-        recipientFriendId: r.recipient_friend_id || computeUserFriendId(cleanRec),
+        requesterFriendId: r.requester_friend_id || getCurrentUserFriendId(cleanReq),
+        recipientFriendId: r.recipient_friend_id || getCurrentUserFriendId(cleanRec),
         status: r.status || 'pending',
+        blockedBy: cleanBlocker ? normalizeFriendUsername(cleanBlocker) : undefined,
         createdAt: r.created_at || new Date().toISOString(),
         updatedAt: r.updated_at || new Date().toISOString()
       });
     });
     friendshipsData = Array.from(map.values());
+    pruneExpiredFriendRequests();
     saveFriendships();
   } catch(e) {}
 }
@@ -9754,7 +10200,9 @@ async function sbSyncUserToCloud(user) {
     email: (user.email || '').trim() || null,
     email_notification_enabled: emailEnabled,
     is_email_verified: emailVerified,
-    email_verified: emailVerified
+    email_verified: emailVerified,
+    friend_id: user.friendId || computeUserFriendId(user.username),
+    allow_friend_requests: user.allowFriendRequests !== false
   });
   try {
     const res = await sb.from('mt_users').upsert([extendedRow], { onConflict: 'username' });
@@ -9792,6 +10240,8 @@ async function sbFetchUsersFromCloud() {
           isEmailVerified: emailVerified,
           emailNotifications: emailEnabled,
           emailNotificationEnabled: emailEnabled,
+          friendId: u.friend_id || computeUserFriendId(u.username),
+          allowFriendRequests: u.allow_friend_requests !== false,
           createdAt: u.created_at ? new Date(u.created_at).getTime() : Date.now()
         };
       });
