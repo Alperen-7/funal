@@ -866,6 +866,7 @@
         <button type="button" class="btn-rm-img" id="rmImgBtn" onclick="removeImg()">🗑 Görseli Kaldır</button>
       </div>
       <div class="lock-note">🔒 Eklenen fiyat <strong>değiştirilemez</strong>. Lütfen doğru girdiğinizden emin olun.</div>
+      <div id="addProdErrorBox" class="form-err-box" role="alert" style="display:none"></div>
       <div class="factions">
         <button type="button" class="btn-sec" onclick="closeAdd()">İptal</button>
         <button type="submit" class="btn-pri">✓ Kaydet</button>
@@ -960,6 +961,7 @@
           <span style="color:var(--txt3);font-size:12px">Yanlış okunan ürün adı veya fiyatları üzerine tıklayarak düzenleyebilirsiniz</span>
         </div>
         <div class="ocr-raw" id="ocrRaw"></div>
+        <div id="ocrErrorBox" class="form-err-box" role="alert" style="display:none"></div>
         <div class="ocr-actions">
           <button class="btn-sec" style="flex:1" onclick="closeOCR()">İptal</button>
           <button class="btn-sec" style="flex:none;padding:12px 14px" onclick="addManualOcrItem()">➕ Ürün Ekle</button>
@@ -1010,6 +1012,7 @@
         </select>
       </div>
 
+      <div id="addBillErrorBox" class="form-err-box" role="alert" style="display:none"></div>
       <div class="factions">
         <button type="button" class="btn-sec" onclick="closeAddBill()">İptal</button>
         <button type="submit" class="btn-pri">✓ Sabit Ödemeyi Kaydet</button>
@@ -1053,6 +1056,7 @@
         </div>
       </div>
 
+      <div id="addInvestErrorBox" class="form-err-box" role="alert" style="display:none"></div>
       <div class="factions">
         <button type="button" class="btn-sec" onclick="closeAddInvest()">İptal</button>
         <button type="submit" class="btn-pri">✓ Portföye Ekle</button>
@@ -1394,6 +1398,7 @@
         <label for="transDate">Tarih *</label>
         <input id="transDate" type="date" required />
       </div>
+      <div id="transFormErrorBox" class="form-err-box" role="alert" style="display:none"></div>
       <div class="factions">
         <button type="button" class="btn-sec" onclick="closeAddTrans()">İptal</button>
         <button type="submit" class="btn-pri" id="transSubmitBtn">✓ Kaydet</button>
@@ -1438,6 +1443,7 @@
         <input id="metroNote" type="text" placeholder="ör: Kasım ayı şirket yemek parası…" />
       </div>
       <input type="hidden" id="metroMode" value="add" />
+      <div id="metroErrorBox" class="form-err-box" role="alert" style="display:none"></div>
       <div class="factions">
         <button type="button" class="btn-sec" onclick="closeMetro()">İptal</button>
         <button type="submit" class="btn-pri" id="metroSubmitBtn" style="background:linear-gradient(135deg,var(--ok),#059669)">✓ Bakiyeye Ekle</button>
@@ -2990,12 +2996,14 @@ function loadInvest() {
 
 function saveInvest() {
   investData = (investData || []).map(normalizeInvestItem).filter(Boolean);
-  localStorage.setItem(getUserScopedKey(SIK), JSON.stringify(investData));
+  const res = safeStorageSet(getUserScopedKey(SIK), investData);
+  if (!res.ok) return res;
   renderInvest();
   const activeUser = localStorage.getItem(AUTH_KEY);
   if (typeof sbPushExistingInvest === 'function' && activeUser) {
     sbPushExistingInvest(activeUser);
   }
+  return res;
 }
 
 async function fetchQuote(symbol) {
@@ -3744,6 +3752,7 @@ document.addEventListener('click', e => {
 });
 
 function openAddInvest() {
+  clearFormError('addInvestErrorBox');
   document.getElementById('addInvestOv').classList.add('open');
   document.getElementById('invDate').value = new Date().toISOString().split('T')[0];
   document.getElementById('invSymbolInput').value = '';
@@ -3756,6 +3765,7 @@ function openAddInvest() {
 }
 
 function closeAddInvest() {
+  clearFormError('addInvestErrorBox');
   document.getElementById('addInvestOv').classList.remove('open');
 }
 
@@ -3768,12 +3778,13 @@ function calcInvTotal() {
 
 function submitAddInvest(e) {
   e.preventDefault();
+  clearFormError('addInvestErrorBox');
   let symbol = document.getElementById('invSelectedSymbol').value.trim();
   let name   = document.getElementById('invSelectedName').value.trim();
 
   if (!symbol) {
     const raw = document.getElementById('invSymbolInput').value.trim().toUpperCase();
-    if (!raw) { toast('Lütfen bir hisse senedi veya altın seçin.', 'err'); return; }
+    if (!raw) { showFormError('addInvestErrorBox', '❌ Yatırım eklenemedi: Hisse senedi veya varlık seçilmedi.'); return; }
     symbol = raw.split(' ')[0];
     name   = raw;
   }
@@ -3782,82 +3793,97 @@ function submitAddInvest(e) {
   const buyPrice = parseFloat(document.getElementById('invBuyPrice').value);
   const date = document.getElementById('invDate').value;
 
-  if (!qty || qty <= 0) { toast('Geçerli bir alış adedi girin.', 'err'); return; }
-  if (!buyPrice || buyPrice <= 0) { toast('Geçerli bir birim alış fiyatı girin.', 'err'); return; }
-  if (!date) { toast('Tarih seçin.', 'err'); return; }
+  if (!qty || isNaN(qty) || qty <= 0) { showFormError('addInvestErrorBox', '❌ Yatırım eklenemedi: Geçerli bir alış adedi (0’dan büyük) girin.'); return; }
+  if (!buyPrice || isNaN(buyPrice) || buyPrice <= 0) { showFormError('addInvestErrorBox', '❌ Yatırım eklenemedi: Geçerli bir birim alış fiyatı (0’dan büyük) girin.'); return; }
+  if (!date) { showFormError('addInvestErrorBox', '❌ Yatırım eklenemedi: Alış tarihi seçilmedi.'); return; }
 
   const totalCost = qty * buyPrice;
+  const prevInvestSnapshot = JSON.parse(JSON.stringify(investData || []));
 
-  const cleanSym = symbol.toUpperCase().trim();
-  const existingItem = (investData || []).find(i => (i.symbol || '').toUpperCase().trim() === cleanSym && getItemQty(i) > 1e-8);
+  try {
+    const cleanSym = symbol.toUpperCase().trim();
+    const existingItem = (investData || []).find(i => (i.symbol || '').toUpperCase().trim() === cleanSym && getItemQty(i) > 1e-8);
 
-  let targetItem;
-  if (existingItem) {
-    const curQty = getItemQty(existingItem);
-    const curAvgCost = getItemBuyPrice(existingItem);
-    const curTotalCost = curQty * curAvgCost;
-    const newQty = curQty + qty;
-    const newTotalCost = curTotalCost + totalCost;
-    const newAvgCost = newQty > 0 ? (newTotalCost / newQty) : buyPrice;
+    let targetItem;
+    if (existingItem) {
+      const curQty = getItemQty(existingItem);
+      const curAvgCost = getItemBuyPrice(existingItem);
+      const curTotalCost = curQty * curAvgCost;
+      const newQty = curQty + qty;
+      const newTotalCost = curTotalCost + totalCost;
+      const newAvgCost = newQty > 0 ? (newTotalCost / newQty) : buyPrice;
 
-    existingItem.qty = newQty;
-    existingItem.quantity = newQty;
-    existingItem.lots = newQty;
-    existingItem.buyPrice = newAvgCost;
-    existingItem.buy_price = newAvgCost;
-    existingItem.updatedAt = Date.now();
-    targetItem = existingItem;
-  } else {
-    const newItem = normalizeInvestItem({
-      id: uid(),
-      symbol,
-      name,
-      qty,
-      quantity: qty,
-      lots: qty,
-      buyPrice,
-      buy_price: buyPrice,
-      currentPrice: null,
-      price: null,
-      priceUnavailable: true,
-      changePct: 0,
-      buyDate: date,
-      date: date,
-      createdAt: Date.now()
-    });
-    investData.unshift(newItem);
-    targetItem = newItem;
-  }
-
-  saveInvest();
-  recordInvestTrade({
-    symbol,
-    name,
-    type: 'alis',
-    qty,
-    quantity: qty,
-    price: buyPrice,
-    total: totalCost,
-    date
-  });
-  closeAddInvest();
-  updateHomeSummary();
-
-  toast(`✓ ${symbol} portföye eklendi! (${fmt(totalCost)} ₺ hisse bakiyesi olarak tutulur, nakit gider sayılmaz)`, 'ok');
-
-  fetchQuote(symbol).then(q => {
-    if (q && Number(q.price) > 0) {
-      const np = Number(q.price);
-      const target = (investData || []).find(i => i.id === targetItem.id) || targetItem;
-      target.currentPrice = np;
-      target.price = np;
-      target.priceUnavailable = false;
-      target.changePct = Number(q.changePct) || 0;
-      target.lastUpdated = Date.now();
-      saveInvest();
-      updateHomeSummary();
+      existingItem.qty = newQty;
+      existingItem.quantity = newQty;
+      existingItem.lots = newQty;
+      existingItem.buyPrice = newAvgCost;
+      existingItem.buy_price = newAvgCost;
+      existingItem.updatedAt = Date.now();
+      targetItem = existingItem;
+    } else {
+      const newItem = normalizeInvestItem({
+        id: uid(),
+        symbol,
+        name,
+        qty,
+        quantity: qty,
+        lots: qty,
+        buyPrice,
+        buy_price: buyPrice,
+        currentPrice: null,
+        price: null,
+        priceUnavailable: true,
+        changePct: 0,
+        buyDate: date,
+        date: date,
+        createdAt: Date.now()
+      });
+      investData.unshift(newItem);
+      targetItem = newItem;
     }
-  });
+
+    const invSaveRes = saveInvest();
+    if (!invSaveRes.ok) {
+      investData = prevInvestSnapshot;
+      showFormError('addInvestErrorBox', '❌ Yatırım eklenemedi: ' + invSaveRes.reason);
+      return;
+    }
+
+    try {
+      recordInvestTrade({
+        symbol,
+        name,
+        type: 'alis',
+        qty,
+        quantity: qty,
+        price: buyPrice,
+        total: totalCost,
+        date
+      });
+    } catch (tradeErr) {}
+
+    closeAddInvest();
+    updateHomeSummary();
+
+    toast(`✓ ${symbol} portföye eklendi! (${fmt(totalCost)} ₺ hisse bakiyesi olarak tutulur, nakit gider sayılmaz)`, 'ok');
+
+    fetchQuote(symbol).then(q => {
+      if (q && Number(q.price) > 0) {
+        const np = Number(q.price);
+        const target = (investData || []).find(i => i.id === targetItem.id) || targetItem;
+        target.currentPrice = np;
+        target.price = np;
+        target.priceUnavailable = false;
+        target.changePct = Number(q.changePct) || 0;
+        target.lastUpdated = Date.now();
+        saveInvest();
+        updateHomeSummary();
+      }
+    });
+  } catch (err) {
+    investData = prevInvestSnapshot;
+    showFormError('addInvestErrorBox', '❌ Yatırım eklenemedi: ' + (err && err.message ? err.message : 'Beklenmeyen bir hata oluştu.'));
+  }
 }
 
 function openSellInvest(id) {
@@ -4063,13 +4089,15 @@ function loadBills() {
 }
 
 function saveBills() {
-  localStorage.setItem(getUserScopedKey(SBK), JSON.stringify(billsData));
+  const res = safeStorageSet(getUserScopedKey(SBK), billsData);
+  if (!res.ok) return res;
   renderBills();
   renderBillsReminder();
   const activeUser = localStorage.getItem(AUTH_KEY);
   if (typeof sbPushExistingBills === 'function' && activeUser) {
     sbPushExistingBills(activeUser);
   }
+  return res;
 }
 
 function getCurrentMonthKey() {
@@ -5217,6 +5245,7 @@ function cancelBill(id) {
 }
 
 function openAddBill() {
+  clearFormError('addBillErrorBox');
   document.getElementById('addBillOv').classList.add('open');
   document.getElementById('billName').value = '';
   document.getElementById('billAmount').value = '';
@@ -5224,33 +5253,46 @@ function openAddBill() {
   setTimeout(() => document.getElementById('billName').focus(), 100);
 }
 function closeAddBill() {
+  clearFormError('addBillErrorBox');
   document.getElementById('addBillOv').classList.remove('open');
 }
 
 function submitAddBill(e) {
   e.preventDefault();
+  clearFormError('addBillErrorBox');
   const name = document.getElementById('billName').value.trim();
   const amount = parseFloat(document.getElementById('billAmount').value);
   const day = parseInt(document.getElementById('billDay').value, 10);
   const catId = document.getElementById('billCat').value;
 
-  if (!name) { toast('Lütfen ödeme adını girin.', 'err'); return; }
-  if (!amount || amount <= 0) { toast('Geçerli bir tutar girin.', 'err'); return; }
-  if (!day || day < 1 || day > 31) { toast('Lütfen 1 ile 31 arasında geçerli bir gün girin.', 'err'); return; }
+  if (!name) { showFormError('addBillErrorBox', '❌ Sabit ödeme eklenemedi: Ödeme adı boş bırakılamaz.'); return; }
+  if (!amount || isNaN(amount) || amount <= 0) { showFormError('addBillErrorBox', '❌ Sabit ödeme eklenemedi: Geçerli bir tutar (0’dan büyük) girin.'); return; }
+  if (!day || isNaN(day) || day < 1 || day > 31) { showFormError('addBillErrorBox', '❌ Sabit ödeme eklenemedi: Ödeme günü 1 ile 31 arasında olmalıdır.'); return; }
 
-  billsData.push({
-    id: uid(),
-    name,
-    amount,
-    day,
-    catId,
-    paidMonths: [],
-    createdAt: Date.now()
-  });
+  const prevBills = (billsData || []).slice();
+  try {
+    billsData.push({
+      id: uid(),
+      name,
+      amount,
+      day,
+      catId,
+      paidMonths: [],
+      createdAt: Date.now()
+    });
 
-  saveBills();
-  closeAddBill();
-  toast(`✓ "${name}" sabit ödemesi kaydedildi!`, 'ok');
+    const res = saveBills();
+    if (!res.ok) {
+      billsData = prevBills;
+      showFormError('addBillErrorBox', '❌ Sabit ödeme eklenemedi: ' + res.reason);
+      return;
+    }
+    closeAddBill();
+    toast(`✓ "${name}" sabit ödemesi kaydedildi!`, 'ok');
+  } catch (err) {
+    billsData = prevBills;
+    showFormError('addBillErrorBox', '❌ Sabit ödeme eklenemedi: ' + (err && err.message ? err.message : 'Beklenmeyen bir hata oluştu.'));
+  }
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -5383,19 +5425,21 @@ function load() {
     products = JSON.parse(raw) || [];
   } catch(e) { products = []; }
   if (normalizeProductsCaseInPlace()) {
-    localStorage.setItem(key, JSON.stringify(products));
+    safeStorageSet(key, products);
   }
   loadFriendships();
   loadFriendProducts();
   buildColors();
 }
 function save() {
-  localStorage.setItem(getUserScopedKey(SK), JSON.stringify(products));
+  const res = safeStorageSet(getUserScopedKey(SK), products);
+  if (!res.ok) return res;
   buildColors();
   const activeUser = localStorage.getItem(AUTH_KEY);
   if (typeof sbPushExistingProducts === 'function' && activeUser) {
     sbPushExistingProducts(activeUser);
   }
+  return res;
 }
 function buildColors() {
   [...new Set(getVisibleMarketProducts().map(p => normTr(p.market)).filter(Boolean))].forEach(k => { if(!colorMap[k]) colorMap[k] = COLORS[Object.keys(colorMap).length % COLORS.length]; });
@@ -5694,20 +5738,34 @@ function saveFromCompare() {
   const rawMkt  = document.getElementById('cmpMkt').value.trim();
   const price   = parseFloat(document.getElementById('cmpPrice').value);
   const rawName = cmpCurrentName.trim();
-  if(!rawName||!rawMkt||isNaN(price)||price<0){ toast('Market ve fiyat alanlarını doldurun!','err'); return; }
-  const name  = resolveCanonicalLabel(rawName, products.map(p => p.name));
-  const mkt   = resolveCanonicalLabel(rawMkt, products.map(p => p.market));
-  const today = new Date().toISOString().split('T')[0];
-  const existingProd = products.find(p => normTr(p.name) === normTr(name) && (p.brand || p.weight || p.category));
-  const brand = existingProd ? (existingProd.brand || '') : '';
-  const weight = existingProd ? (existingProd.weight || '') : '';
-  const category = existingProd ? (existingProd.category || '') : '';
-  products.unshift({ id:uid(), name, brand, weight, market:mkt, price, date:today, category, note:'', img:null, createdAt:new Date().toISOString() });
-  save(); renderAll(); renderCmpRecords();
-  document.getElementById('cmpMkt').value='';
-  document.getElementById('cmpPrice').value='';
-  document.getElementById('verdictBox').style.display='none';
-  toast(`✓ "${name}" (${mkt}) kayıt edildi!`,'ok');
+  if(!rawName){ toast('❌ Ürün eklenemedi: Önce karşılaştırılacak bir ürün seçin.','err'); return; }
+  if(!rawMkt){ toast('❌ Ürün eklenemedi: Market adı boş bırakılamaz.','err'); return; }
+  if(isNaN(price)||price<0){ toast('❌ Ürün eklenemedi: Geçerli bir fiyat (0 veya büyük sayı) girin.','err'); return; }
+  const prevProducts = products.slice();
+  try {
+    const name  = resolveCanonicalLabel(rawName, products.map(p => p.name));
+    const mkt   = resolveCanonicalLabel(rawMkt, products.map(p => p.market));
+    const today = new Date().toISOString().split('T')[0];
+    const existingProd = products.find(p => normTr(p.name) === normTr(name) && (p.brand || p.weight || p.category));
+    const brand = existingProd ? (existingProd.brand || '') : '';
+    const weight = existingProd ? (existingProd.weight || '') : '';
+    const category = existingProd ? (existingProd.category || '') : '';
+    products.unshift({ id:uid(), name, brand, weight, market:mkt, price, date:today, category, note:'', img:null, createdAt:new Date().toISOString() });
+    const res = save();
+    if (!res.ok) {
+      products = prevProducts;
+      toast(`❌ Ürün eklenemedi: ${res.reason}`, 'err');
+      return;
+    }
+    renderAll(); renderCmpRecords();
+    document.getElementById('cmpMkt').value='';
+    document.getElementById('cmpPrice').value='';
+    document.getElementById('verdictBox').style.display='none';
+    toast(`✓ "${name}" (${mkt}) kayıt edildi!`,'ok');
+  } catch (err) {
+    products = prevProducts;
+    toast(`❌ Ürün eklenemedi: ${err && err.message ? err.message : 'Beklenmeyen bir hata oluştu.'}`, 'err');
+  }
 }
 
 function renderStats() {
@@ -5767,6 +5825,7 @@ function openAdd(prefill={}) {
 }
 function closeAdd() { document.getElementById('addOv').classList.remove('open'); resetAddForm(); }
 function resetAddForm() {
+  clearFormError('addProdErrorBox');
   document.getElementById('addForm').reset(); imgB64=null;
   if(document.getElementById('pBrand')) document.getElementById('pBrand').value = '';
   if(document.getElementById('pWeight')) document.getElementById('pWeight').value = '';
@@ -6189,13 +6248,19 @@ function applyCroppedImage() {
   } else if (cropState.targetType === 'product') {
     const p = products.find(x => String(x.id) === String(cropState.targetProdId));
     if (!p) {
-      toast('Ürün bulunamadı!', 'err');
+      toast('❌ Fotoğraf kaydedilemedi: Ürün bulunamadı!', 'err');
       closeCropModal();
       return;
     }
-    const hadPhoto = Boolean(p.img);
+    const prevImg = p.img;
+    const hadPhoto = Boolean(prevImg);
     p.img = croppedB64;
-    save();
+    const saveRes = save();
+    if (!saveRes.ok) {
+      p.img = prevImg;
+      toast(`❌ Fotoğraf kaydedilemedi: ${saveRes.reason}`, 'err');
+      return;
+    }
     renderAll();
     openDet(p.id);
     closeCropModal();
@@ -6240,8 +6305,14 @@ function removeProductPhoto(prodId) {
   const p = products.find(x => String(x.id) === String(prodId));
   if (!p || !p.img) return;
   if (!confirm(`"${p.name}" ürününün fotoğrafı kaldırılsın mı?`)) return;
+  const prevImg = p.img;
   p.img = null;
-  save();
+  const saveRes = save();
+  if (!saveRes.ok) {
+    p.img = prevImg;
+    toast(`❌ Fotoğraf kaldırılamadı: ${saveRes.reason}`, 'err');
+    return;
+  }
   renderAll();
   openDet(p.id);
   toast('✓ Ürün fotoğrafı kaldırıldı.', 'ok');
@@ -6307,79 +6378,159 @@ function removeImg() {
 
 function submitProduct(e) {
   e.preventDefault();
+  clearFormError('addProdErrorBox');
   const rawName=document.getElementById('pName').value.trim(), rawMarket=document.getElementById('pMarket').value.trim();
   const rawBrand=document.getElementById('pBrand')?document.getElementById('pBrand').value.trim():'';
   const weight=document.getElementById('pWeight')?cleanLabel(document.getElementById('pWeight').value):'';
   const price=parseFloat(document.getElementById('pPrice').value), date=document.getElementById('pDate').value;
   const cat=resolveCanonicalCategory(document.getElementById('pCat').value), note=document.getElementById('pNote').value.trim();
-  if(!rawName||!rawBrand||!rawMarket||isNaN(price)||price<0||!date){toast('Lütfen Marka dahil tüm zorunlu alanları doldurun!','err');return;}
+
+  if (!rawName) { showFormError('addProdErrorBox', '❌ Ürün eklenemedi: Ürün adı boş bırakılamaz.'); return; }
+  if (!rawBrand) { showFormError('addProdErrorBox', '❌ Ürün eklenemedi: Marka alanı zorunludur.'); return; }
+  if (!rawMarket) { showFormError('addProdErrorBox', '❌ Ürün eklenemedi: Market adı boş bırakılamaz.'); return; }
+  if (isNaN(price) || price < 0) { showFormError('addProdErrorBox', '❌ Ürün eklenemedi: Geçerli bir fiyat (0 veya büyük sayı) girin.'); return; }
+  if (!date) { showFormError('addProdErrorBox', '❌ Ürün eklenemedi: Tarih seçilmedi.'); return; }
+
   const name = resolveCanonicalLabel(rawName, products.map(p => p.name));
   const market = resolveCanonicalLabel(rawMarket, products.map(p => p.market));
   const brand = resolveCanonicalLabel(rawBrand, products.map(p => p.brand));
-  
+
   const payMethod = document.getElementById('addPayMethod') ? document.getElementById('addPayMethod').value : 'kredi_karti';
   const syncFinance = document.getElementById('addSyncFinance') ? document.getElementById('addSyncFinance').checked : true;
   const prodId = uid();
-  let createdFinId = null;
 
-  if (syncFinance && price > 0) {
-    const metaLabel = [brand, weight].filter(Boolean).join(' · ');
-    const brandSuffix = metaLabel ? ` (${metaLabel})` : '';
-    if (payMethod === 'metropol') {
-      deductMetropolBalance(price);
-      createdFinId = addFinanceTransaction({
-        type: 'gider',
-        amount: price,
-        catId: 'yemek',
-        desc: `[Metropol] ${market} - ${name}${brandSuffix}`,
-        date,
-        paymentMethod: 'metropol',
-        productId: prodId
-      });
-      toast(`✓ "${name}" eklendi, Metropol bakiyenizden ${fmt(price)} ₺ düşüldü!`, 'ok');
-    } else if (payMethod === 'kredi_karti') {
-      createdFinId = addFinanceTransaction({
-        type: 'gider',
-        amount: price,
-        catId: 'kredi',
-        desc: `[Kredi Kartı] ${market} - ${name}${brandSuffix}`,
-        date,
-        paymentMethod: 'kredi_karti',
-        productId: prodId
-      });
-      toast(`✓ "${name}" eklendi ve Kredi Kartı gideri yazıldı!`, 'ok');
-    } else {
-      createdFinId = addFinanceTransaction({
-        type: 'gider',
-        amount: price,
-        catId: 'market-g',
-        desc: `[Nakit] ${market} - ${name}${brandSuffix}`,
-        date,
-        paymentMethod: 'nakit',
-        productId: prodId
-      });
-      toast(`✓ "${name}" eklendi ve Nakit gider yazıldı!`, 'ok');
+  const prevProducts = products.slice();
+  const prevMetropol = metropolBalance;
+  const prevFinance = Array.isArray(financeData) ? financeData.slice() : [];
+  let prodSaved = false;
+  let metropolChanged = false;
+  let financeChanged = false;
+
+  const rollbackAll = () => {
+    products = prevProducts;
+    if (prodSaved) safeStorageSet(getUserScopedKey(SK), products);
+    if (metropolChanged) {
+      metropolBalance = prevMetropol;
+      safeStorageSet(getUserScopedKey(SMK), String(metropolBalance));
+      renderMetropol();
     }
-  } else {
-    toast(`✓ "${name}" eklendi!`, 'ok');
-  }
+    if (financeChanged) {
+      financeData = prevFinance;
+      safeStorageSet(getUserScopedKey(FSK), financeData);
+      if (typeof renderFinDash === 'function') renderFinDash();
+      if (typeof renderFinTrans === 'function') renderFinTrans();
+      if (typeof renderFinMonth === 'function') renderFinMonth();
+    }
+  };
 
-  products.unshift({
-    id: prodId,
-    name,
-    brand,
-    weight,
-    market,
-    price,
-    date,
-    category: cat,
-    note,
-    img: imgB64,
-    paymentMethod: payMethod,
-    financeId: createdFinId,
-    createdAt: new Date().toISOString()
-  });
-  save(); renderAll(); closeAdd();
+  try {
+    const newProd = {
+      id: prodId,
+      name,
+      brand,
+      weight,
+      market,
+      price,
+      date,
+      category: cat,
+      note,
+      img: imgB64,
+      paymentMethod: payMethod,
+      financeId: null,
+      createdAt: new Date().toISOString()
+    };
+
+    products.unshift(newProd);
+    const prodSaveRes = save();
+    if (!prodSaveRes.ok) {
+      products = prevProducts;
+      showFormError('addProdErrorBox', `❌ Ürün eklenemedi: ${prodSaveRes.reason}`);
+      return;
+    }
+    prodSaved = true;
+
+    let createdFinId = null;
+    let successMsg = `✓ "${name}" eklendi!`;
+
+    if (syncFinance && price > 0) {
+      const metaLabel = [brand, weight].filter(Boolean).join(' · ');
+      const brandSuffix = metaLabel ? ` (${metaLabel})` : '';
+      if (payMethod === 'metropol') {
+        const metroRes = deductMetropolBalance(price);
+        if (!metroRes.ok) {
+          rollbackAll();
+          showFormError('addProdErrorBox', `❌ Ürün eklenemedi (Metropol bakiyesi güncellenemedi): ${metroRes.reason}`);
+          return;
+        }
+        metropolChanged = true;
+        createdFinId = addFinanceTransaction({
+          type: 'gider',
+          amount: price,
+          catId: 'yemek',
+          desc: `[Metropol] ${market} - ${name}${brandSuffix}`,
+          date,
+          paymentMethod: 'metropol',
+          productId: prodId
+        });
+        if (!createdFinId) {
+          rollbackAll();
+          showFormError('addProdErrorBox', `❌ Ürün eklenemedi (Gelir-Gider kaydı yazılamadı): ${lastFinanceSaveError || 'Bilinmeyen hata.'}`);
+          return;
+        }
+        financeChanged = true;
+        successMsg = `✓ "${name}" eklendi, Metropol bakiyenizden ${fmt(price)} ₺ düşüldü!`;
+      } else if (payMethod === 'kredi_karti') {
+        createdFinId = addFinanceTransaction({
+          type: 'gider',
+          amount: price,
+          catId: 'kredi',
+          desc: `[Kredi Kartı] ${market} - ${name}${brandSuffix}`,
+          date,
+          paymentMethod: 'kredi_karti',
+          productId: prodId
+        });
+        if (!createdFinId) {
+          rollbackAll();
+          showFormError('addProdErrorBox', `❌ Ürün eklenemedi (Gelir-Gider kaydı yazılamadı): ${lastFinanceSaveError || 'Bilinmeyen hata.'}`);
+          return;
+        }
+        financeChanged = true;
+        successMsg = `✓ "${name}" eklendi ve Kredi Kartı gideri yazıldı!`;
+      } else {
+        createdFinId = addFinanceTransaction({
+          type: 'gider',
+          amount: price,
+          catId: 'market-g',
+          desc: `[Nakit] ${market} - ${name}${brandSuffix}`,
+          date,
+          paymentMethod: 'nakit',
+          productId: prodId
+        });
+        if (!createdFinId) {
+          rollbackAll();
+          showFormError('addProdErrorBox', `❌ Ürün eklenemedi (Gelir-Gider kaydı yazılamadı): ${lastFinanceSaveError || 'Bilinmeyen hata.'}`);
+          return;
+        }
+        financeChanged = true;
+        successMsg = `✓ "${name}" eklendi ve Nakit gider yazıldı!`;
+      }
+
+      newProd.financeId = createdFinId;
+      const linkSaveRes = save();
+      if (!linkSaveRes.ok) {
+        rollbackAll();
+        showFormError('addProdErrorBox', `❌ Ürün eklenemedi (Finans bağlantısı kaydedilemedi): ${linkSaveRes.reason}`);
+        return;
+      }
+    }
+
+    renderAll();
+    closeAdd();
+    toast(successMsg, 'ok');
+  } catch (err) {
+    rollbackAll();
+    showFormError('addProdErrorBox', `❌ Ürün eklenemedi: ${err && err.message ? err.message : 'Beklenmeyen bir hata oluştu.'}`);
+  }
 }
 
 function openOCR() {
@@ -6401,6 +6552,7 @@ function openOCR() {
 }
 function closeOCR() { document.getElementById('ocrOv').classList.remove('open'); resetOCR(); }
 function resetOCR() {
+  clearFormError('ocrErrorBox');
   ocrItems=[];
   document.getElementById('ocrFile').value='';
   const dz=document.getElementById('ocrDropZone');
@@ -7149,78 +7301,153 @@ function selectAllOcr() { ocrItems.forEach(i=>i.selected=true); renderOcrItems()
 function toggleRaw() { document.getElementById('ocrRaw').classList.toggle('show'); }
 
 function addSelectedOcr() {
+  clearFormError('ocrErrorBox');
   const rawMkt  = document.getElementById('ocrMkt').value.trim();
   const date = document.getElementById('ocrDate').value;
-  if(!rawMkt)  { toast('Lütfen market adını girin!','err'); return; }
-  if(!date) { toast('Lütfen tarih seçin!','err'); return; }
+  if(!rawMkt)  { showFormError('ocrErrorBox', '❌ Fiş ürünleri eklenemedi: Market adı boş bırakılamaz.'); return; }
+  if(!date) { showFormError('ocrErrorBox', '❌ Fiş ürünleri eklenemedi: Tarih seçilmedi.'); return; }
   const mkt = resolveCanonicalLabel(rawMkt, products.map(p => p.market));
 
   const selected = ocrItems.filter(i=>i.selected);
-  if(!selected.length){ toast('En az bir ürün seçin.','err'); return; }
+  if(!selected.length){ showFormError('ocrErrorBox', '❌ Fiş ürünleri eklenemedi: En az bir ürün seçilmelidir.'); return; }
+
+  const validItems = [];
+  selected.forEach(item => {
+    const nameEl = document.getElementById('oname-'+item.id);
+    const rawFinalName = (nameEl && nameEl.textContent) ? nameEl.textContent.trim() : item.name;
+    if (!rawFinalName || !(Number(item.price) > 0)) return;
+    validItems.push({ item, rawFinalName, price: Number(item.price) });
+  });
+  if (!validItems.length) {
+    showFormError('ocrErrorBox', '❌ Fiş ürünleri eklenemedi: Seçilen ürünlerin adı ve 0’dan büyük geçerli bir fiyatı olmalıdır.');
+    return;
+  }
 
   const payMethod = document.getElementById('ocrPayMethod') ? document.getElementById('ocrPayMethod').value : 'kredi_karti';
   const syncFinance = document.getElementById('ocrSyncFinance') ? document.getElementById('ocrSyncFinance').checked : true;
 
-  const rawBox = document.getElementById('ocrRaw');
-  if (rawBox && rawBox.textContent && mkt) {
-    learnOcrMarket(rawBox.textContent, mkt);
-  }
+  const prevProducts = products.slice();
+  const prevMetropol = metropolBalance;
+  const prevFinance = Array.isArray(financeData) ? financeData.slice() : [];
+  let prodSaved = false;
+  let metropolChanged = false;
+  let financeChanged = false;
 
-  let totalAmount = 0;
-  let learnedCount = 0;
-  selected.forEach(item=>{
-    const nameEl = document.getElementById('oname-'+item.id);
-    const rawFinalName = (nameEl && nameEl.textContent) ? nameEl.textContent.trim() : item.name;
-    if(!rawFinalName||item.price<=0) return;
-    const finalName = resolveCanonicalLabel(rawFinalName, products.map(p => p.name));
-    totalAmount += item.price;
-    learnOcrProduct(item.rawLine || item.name, finalName, item.price, mkt);
-    learnedCount++;
-    products.unshift({ id:uid(), name:finalName, brand:'', market:mkt, price:item.price, date, category:'', note:'OCR ile eklendi', img:null, paymentMethod:payMethod, createdAt:new Date().toISOString() });
-  });
-
-  const userTotEl = document.getElementById('ocrTotalAmount');
-  const userFinanceVal = userTotEl ? parseFloat(userTotEl.value) : NaN;
-  const financeTotal = (!isNaN(userFinanceVal) && userFinanceVal > 0) ? userFinanceVal : totalAmount;
-
-  save(); renderAll(); closeOCR();
-  updateOcrBrainBadge();
-
-  if (syncFinance && financeTotal > 0) {
-    if (payMethod === 'metropol') {
-      deductMetropolBalance(financeTotal);
-      addFinanceTransaction({
-        type: 'gider',
-        amount: financeTotal,
-        catId: 'yemek',
-        desc: `[Metropol] ${mkt} Fiş Harcaması (${selected.length} ürün)`,
-        date,
-        paymentMethod: 'metropol'
-      });
-      toast(`✓ ${selected.length} ürün kaydedildi. Metropol bakiyenizden ${fmt(financeTotal)} ₺ düşüldü!`, 'ok');
-    } else if (payMethod === 'kredi_karti') {
-      addFinanceTransaction({
-        type: 'gider',
-        amount: financeTotal,
-        catId: 'kredi',
-        desc: `[Kredi Kartı] ${mkt} Fiş Harcaması (${selected.length} ürün)`,
-        date,
-        paymentMethod: 'kredi_karti'
-      });
-      toast(`✓ ${selected.length} ürün kaydedildi. ${fmt(financeTotal)} ₺ Kredi Kartı gideri eklendi!`, 'ok');
-    } else {
-      addFinanceTransaction({
-        type: 'gider',
-        amount: financeTotal,
-        catId: 'market-g',
-        desc: `[Nakit] ${mkt} Fiş Harcaması (${selected.length} ürün)`,
-        date,
-        paymentMethod: 'nakit'
-      });
-      toast(`✓ ${selected.length} ürün kaydedildi. ${fmt(financeTotal)} ₺ Nakit gider eklendi!`, 'ok');
+  const rollbackOcr = () => {
+    products = prevProducts;
+    if (prodSaved) safeStorageSet(getUserScopedKey(SK), products);
+    if (metropolChanged) {
+      metropolBalance = prevMetropol;
+      safeStorageSet(getUserScopedKey(SMK), String(metropolBalance));
+      renderMetropol();
     }
-  } else {
-    toast(`✓ ${selected.length} ürün eklendi!`, 'ok');
+    if (financeChanged) {
+      financeData = prevFinance;
+      safeStorageSet(getUserScopedKey(FSK), financeData);
+      if (typeof renderFinDash === 'function') renderFinDash();
+      if (typeof renderFinTrans === 'function') renderFinTrans();
+      if (typeof renderFinMonth === 'function') renderFinMonth();
+    }
+  };
+
+  try {
+    let totalAmount = 0;
+    validItems.forEach(({ item, rawFinalName, price }) => {
+      const finalName = resolveCanonicalLabel(rawFinalName, products.map(p => p.name));
+      totalAmount += price;
+      products.unshift({ id:uid(), name:finalName, brand:'', weight:'', market:mkt, price, date, category:'', note:'OCR ile eklendi', img:null, paymentMethod:payMethod, createdAt:new Date().toISOString() });
+    });
+
+    const userTotEl = document.getElementById('ocrTotalAmount');
+    const userFinanceVal = userTotEl ? parseFloat(userTotEl.value) : NaN;
+    const financeTotal = (!isNaN(userFinanceVal) && userFinanceVal > 0) ? userFinanceVal : totalAmount;
+
+    const saveRes = save();
+    if (!saveRes.ok) {
+      products = prevProducts;
+      showFormError('ocrErrorBox', `❌ Fiş ürünleri eklenemedi: ${saveRes.reason}`);
+      return;
+    }
+    prodSaved = true;
+
+    let successMsg = `✓ ${validItems.length} ürün eklendi!`;
+    if (syncFinance && financeTotal > 0) {
+      if (payMethod === 'metropol') {
+        const metroRes = deductMetropolBalance(financeTotal);
+        if (!metroRes.ok) {
+          rollbackOcr();
+          showFormError('ocrErrorBox', `❌ Fiş ürünleri eklenemedi (Metropol bakiyesi güncellenemedi): ${metroRes.reason}`);
+          return;
+        }
+        metropolChanged = true;
+        const txId = addFinanceTransaction({
+          type: 'gider',
+          amount: financeTotal,
+          catId: 'yemek',
+          desc: `[Metropol] ${mkt} Fiş Harcaması (${validItems.length} ürün)`,
+          date,
+          paymentMethod: 'metropol'
+        });
+        if (!txId) {
+          rollbackOcr();
+          showFormError('ocrErrorBox', `❌ Fiş ürünleri eklenemedi (Gelir-Gider kaydı yazılamadı): ${lastFinanceSaveError || 'Bilinmeyen hata.'}`);
+          return;
+        }
+        financeChanged = true;
+        successMsg = `✓ ${validItems.length} ürün kaydedildi. Metropol bakiyenizden ${fmt(financeTotal)} ₺ düşüldü!`;
+      } else if (payMethod === 'kredi_karti') {
+        const txId = addFinanceTransaction({
+          type: 'gider',
+          amount: financeTotal,
+          catId: 'kredi',
+          desc: `[Kredi Kartı] ${mkt} Fiş Harcaması (${validItems.length} ürün)`,
+          date,
+          paymentMethod: 'kredi_karti'
+        });
+        if (!txId) {
+          rollbackOcr();
+          showFormError('ocrErrorBox', `❌ Fiş ürünleri eklenemedi (Gelir-Gider kaydı yazılamadı): ${lastFinanceSaveError || 'Bilinmeyen hata.'}`);
+          return;
+        }
+        financeChanged = true;
+        successMsg = `✓ ${validItems.length} ürün kaydedildi. ${fmt(financeTotal)} ₺ Kredi Kartı gideri eklendi!`;
+      } else {
+        const txId = addFinanceTransaction({
+          type: 'gider',
+          amount: financeTotal,
+          catId: 'market-g',
+          desc: `[Nakit] ${mkt} Fiş Harcaması (${validItems.length} ürün)`,
+          date,
+          paymentMethod: 'nakit'
+        });
+        if (!txId) {
+          rollbackOcr();
+          showFormError('ocrErrorBox', `❌ Fiş ürünleri eklenemedi (Gelir-Gider kaydı yazılamadı): ${lastFinanceSaveError || 'Bilinmeyen hata.'}`);
+          return;
+        }
+        financeChanged = true;
+        successMsg = `✓ ${validItems.length} ürün kaydedildi. ${fmt(financeTotal)} ₺ Nakit gider eklendi!`;
+      }
+    }
+
+    try {
+      const rawBox = document.getElementById('ocrRaw');
+      if (rawBox && rawBox.textContent && mkt) {
+        learnOcrMarket(rawBox.textContent, mkt);
+      }
+      validItems.forEach(({ item, rawFinalName, price }) => {
+        const finalName = resolveCanonicalLabel(rawFinalName, products.map(p => p.name));
+        learnOcrProduct(item.rawLine || item.name, finalName, price, mkt);
+      });
+    } catch (learnErr) {}
+
+    renderAll();
+    closeOCR();
+    updateOcrBrainBadge();
+    toast(successMsg, 'ok');
+  } catch (err) {
+    rollbackOcr();
+    showFormError('ocrErrorBox', `❌ Fiş ürünleri eklenemedi: ${err && err.message ? err.message : 'Beklenmeyen bir hata oluştu.'}`);
   }
 }
 
@@ -7468,10 +7695,58 @@ function executeDeleteProduct(id, alsoDeleteExpense) {
 
 function ovClick(e,id,fn) { if(e.target===document.getElementById(id)) fn(); }
 
+let toastTimer = null;
 function toast(msg,type='') {
   const el=document.getElementById('toast');
-  el.textContent=msg; el.className='toast show'+(type?' '+type:'');
-  setTimeout(()=>el.className='toast',3200);
+  if (!el) return;
+  el.textContent=msg;
+  el.className='toast show'+(type?' '+type:'');
+  if (toastTimer) clearTimeout(toastTimer);
+  const duration = type === 'err' ? 6500 : 3400;
+  toastTimer = setTimeout(()=>{ el.className='toast'; toastTimer = null; }, duration);
+}
+
+function describeStorageError(err) {
+  const name = (err && err.name) ? String(err.name) : '';
+  const msg = (err && err.message) ? String(err.message) : '';
+  if (name === 'QuotaExceededError' || name === 'NS_ERROR_DOM_QUOTA_REACHED' || /quota|storage.*full|exceeded/i.test(msg)) {
+    return 'Tarayıcı depolama alanı dolu (5 MB sınırına ulaşıldı). Eski ürün fotoğraflarından birini kaldırın veya fotoğraf eklemeden kaydedin.';
+  }
+  if (name === 'SecurityError' || /security|denied|access/i.test(msg)) {
+    return 'Tarayıcı depolama izni engellendi (gizli sekme veya çerez kısıtlaması).';
+  }
+  return msg ? `Teknik hata: ${msg}` : 'Veri tarayıcı hafızasına kaydedilemedi.';
+}
+
+function safeStorageSet(key, value) {
+  try {
+    const str = typeof value === 'string' ? value : JSON.stringify(value);
+    localStorage.setItem(key, str);
+    const verify = localStorage.getItem(key);
+    if (verify !== str) {
+      return { ok: false, reason: 'Kayıt tarayıcı hafızasında doğrulanamadı.' };
+    }
+    return { ok: true, reason: '' };
+  } catch (err) {
+    return { ok: false, reason: describeStorageError(err) };
+  }
+}
+
+function showFormError(boxId, msg) {
+  const box = boxId ? document.getElementById(boxId) : null;
+  if (box) {
+    box.textContent = msg;
+    box.style.display = 'block';
+  }
+  toast(msg, 'err');
+}
+
+function clearFormError(boxId) {
+  const box = boxId ? document.getElementById(boxId) : null;
+  if (box) {
+    box.textContent = '';
+    box.style.display = 'none';
+  }
 }
 
 function uid()  { return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
@@ -7632,26 +7907,33 @@ function loadMetropol() {
 }
 
 function saveMetropol(val) {
-  metropolBalance = Math.round(val * 100) / 100;
+  const prevBal = metropolBalance;
+  const nextBal = Math.round(val * 100) / 100;
   const key = getUserScopedKey(SMK);
-  localStorage.setItem(key, metropolBalance.toString());
+  const res = safeStorageSet(key, nextBal.toString());
+  if (!res.ok) {
+    metropolBalance = prevBal;
+    return res;
+  }
+  metropolBalance = nextBal;
   renderMetropol();
   const active = localStorage.getItem(AUTH_KEY);
   if (typeof sbSaveAppStateRemote === 'function' && active) {
     sbSaveAppStateRemote(active, { metropolBalance });
   }
+  return res;
 }
 
 function addMetropolBalance(amt) {
   const numAmt = Number(amt) || 0;
   const curBal = Number(metropolBalance) || 0;
-  saveMetropol(curBal + numAmt);
+  return saveMetropol(curBal + numAmt);
 }
 
 function deductMetropolBalance(amt) {
   const numAmt = Number(amt) || 0;
   const curBal = Number(metropolBalance) || 0;
-  saveMetropol(curBal - numAmt);
+  return saveMetropol(curBal - numAmt);
 }
 
 function renderMetropol() {
@@ -7675,6 +7957,7 @@ function updateMetroPreview() {
 }
 
 function openMetroAdd() {
+  clearFormError('metroErrorBox');
   loadMetropol();
   document.getElementById('metroModalTitle').textContent = '🍽️ Metropol / Yemek Ücreti Ekle';
   document.getElementById('metroAmountLbl').textContent = 'Yüklenecek Tutar (₺) *';
@@ -7696,6 +7979,7 @@ function openMetroAdd() {
 }
 
 function openMetroSet() {
+  clearFormError('metroErrorBox');
   loadMetropol();
   document.getElementById('metroModalTitle').textContent = '⚙️ Metropol Bakiyesini Düzenle';
   document.getElementById('metroAmountLbl').textContent = 'Yeni Metropol Bakiyesi (₺) *';
@@ -7714,41 +7998,69 @@ function openMetroSet() {
 }
 
 function closeMetro() {
+  clearFormError('metroErrorBox');
   document.getElementById('metroOv').classList.remove('open');
 }
 
 function submitMetro(e) {
   e.preventDefault();
+  clearFormError('metroErrorBox');
   const amt = parseFloat(document.getElementById('metroAmount').value);
-  if (isNaN(amt) || amt <= 0) { toast('Geçerli bir tutar girin.', 'err'); return; }
   const mode = document.getElementById('metroMode').value;
+  if (isNaN(amt) || (mode === 'add' ? amt <= 0 : amt < 0)) {
+    showFormError('metroErrorBox', '❌ Metropol işlemi kaydedilemedi: Geçerli bir tutar girin.');
+    return;
+  }
   const date = document.getElementById('metroDate').value || new Date().toISOString().split('T')[0];
   const note = document.getElementById('metroNote').value.trim() || 'Yemek Ücreti (Metropol Yüklemesi)';
+  const prevBal = metropolBalance;
 
-  if (mode === 'add') {
-    
-    addMetropolBalance(amt);
+  try {
+    if (mode === 'add') {
+      const mRes = addMetropolBalance(amt);
+      if (!mRes.ok) {
+        showFormError('metroErrorBox', `❌ Metropol yüklemesi kaydedilemedi: ${mRes.reason}`);
+        return;
+      }
 
-    addFinanceTransaction({
-      type: 'gelir',
-      amount: amt,
-      catId: 'yemek-gelir',
-      desc: `[Metropol Yükleme] ${note}`,
-      date: date,
-      paymentMethod: 'metropol'
-    });
+      const txId = addFinanceTransaction({
+        type: 'gelir',
+        amount: amt,
+        catId: 'yemek-gelir',
+        desc: `[Metropol Yükleme] ${note}`,
+        date: date,
+        paymentMethod: 'metropol'
+      });
+      if (!txId) {
+        metropolBalance = prevBal;
+        safeStorageSet(getUserScopedKey(SMK), String(prevBal));
+        renderMetropol();
+        showFormError('metroErrorBox', `❌ Metropol yüklemesi kaydedilemedi (Gelir-Gider kaydı yazılamadı): ${lastFinanceSaveError || 'Bilinmeyen hata.'}`);
+        return;
+      }
 
-    toast(`✓ ${fmt(amt)} ₺ Metropol bakiyenize eklendi! (Toplam Bakiye: ${fmt(metropolBalance)} ₺)`, 'ok');
-  } else {
-    
-    saveMetropol(amt);
-    toast(`✓ Metropol bakiyesi ${fmt(amt)} ₺ olarak güncellendi.`, 'ok');
+      closeMetro();
+      toast(`✓ ${fmt(amt)} ₺ Metropol bakiyenize eklendi! (Toplam Bakiye: ${fmt(metropolBalance)} ₺)`, 'ok');
+    } else {
+      const mRes = saveMetropol(amt);
+      if (!mRes.ok) {
+        showFormError('metroErrorBox', `❌ Metropol bakiyesi güncellenemedi: ${mRes.reason}`);
+        return;
+      }
+      closeMetro();
+      toast(`✓ Metropol bakiyesi ${fmt(amt)} ₺ olarak güncellendi.`, 'ok');
+    }
+  } catch (err) {
+    metropolBalance = prevBal;
+    safeStorageSet(getUserScopedKey(SMK), String(prevBal));
+    renderMetropol();
+    showFormError('metroErrorBox', `❌ Metropol işlemi kaydedilemedi: ${err && err.message ? err.message : 'Beklenmeyen bir hata oluştu.'}`);
   }
-  closeMetro();
 }
 
 const FSK = (typeof APP_CONFIG !== 'undefined') ? APP_CONFIG.STORAGE_FINANCE : 'gg_v1';
 let financeData = [];
+let lastFinanceSaveError = '';
 let currentFinTab = 'dash';
 let editingTransType = 'gelir';
 
@@ -7800,6 +8112,7 @@ const FIN_CATS = {
 };
 
 function addFinanceTransaction(data) {
+  lastFinanceSaveError = '';
   loadFinance();
   const newId = uid();
   financeData.push({
@@ -7813,7 +8126,12 @@ function addFinanceTransaction(data) {
     productId: data.productId || null,
     createdAt: Date.now()
   });
-  saveFinance();
+  const res = saveFinance();
+  if (!res.ok) {
+    financeData.pop();
+    lastFinanceSaveError = res.reason || 'Finans verisi kaydedilemedi.';
+    return null;
+  }
   renderFinDash();
   renderFinTrans();
   renderFinMonth();
@@ -7874,11 +8192,13 @@ function loadFinance() {
   if (changed) saveFinance();
 }
 function saveFinance() {
-  localStorage.setItem(getUserScopedKey(FSK), JSON.stringify(financeData));
+  const res = safeStorageSet(getUserScopedKey(FSK), financeData);
+  if (!res.ok) return res;
   const activeUser = localStorage.getItem(AUTH_KEY);
   if (typeof sbPushExistingFinance === 'function' && activeUser) {
     sbPushExistingFinance(activeUser);
   }
+  return res;
 }
 
 function switchFinTab(t) {
@@ -8477,6 +8797,7 @@ function renderFinMonthCharts() {
 }
 
 function openAddTrans() {
+  clearFormError('transFormErrorBox');
   document.getElementById('transOv').classList.add('open');
   document.getElementById('transDate').value = new Date().toISOString().split('T')[0];
   document.getElementById('transAmount').value = '';
@@ -8485,7 +8806,7 @@ function openAddTrans() {
   setTransPay('nakit');
   setTransType('gelir');
 }
-function closeAddTrans() { document.getElementById('transOv').classList.remove('open'); }
+function closeAddTrans() { clearFormError('transFormErrorBox'); document.getElementById('transOv').classList.remove('open'); }
 
 function setTransType(type) {
   editingTransType = type;
@@ -8514,46 +8835,86 @@ function setTransType(type) {
 
 function submitTrans(e) {
   e.preventDefault();
+  clearFormError('transFormErrorBox');
   const amount = parseFloat(document.getElementById('transAmount').value);
   const cat    = resolveFinCat(document.getElementById('transCat').value).id;
   const rawDesc = document.getElementById('transDesc').value.trim();
   const date   = document.getElementById('transDate').value;
   const type   = document.getElementById('transType').value;
   let payMethod = document.getElementById('transPayMethod') ? document.getElementById('transPayMethod').value : 'nakit';
-  
-  if (!amount || amount <= 0) { toast('Geçerli bir tutar girin.','err'); return; }
-  if (!rawDesc)               { toast('Açıklama boş bırakılamaz.','err'); return; }
-  if (!date)                  { toast('Tarih seçin.','err'); return; }
+
+  if (!amount || isNaN(amount) || amount <= 0) { showFormError('transFormErrorBox', '❌ İşlem eklenemedi: Geçerli bir tutar (0’dan büyük) girin.'); return; }
+  if (!rawDesc) { showFormError('transFormErrorBox', '❌ İşlem eklenemedi: Açıklama boş bırakılamaz.'); return; }
+  if (!date)    { showFormError('transFormErrorBox', '❌ İşlem eklenemedi: Tarih seçilmedi.'); return; }
 
   const existingDescs = (financeData || [])
     .map(t => (t && t.desc ? t.desc.replace(/^\[(Metropol Yükleme|Metropol|Kredi Kartı|Nakit|Aylık Sabit Ödeme)\]\s*/i, '') : ''))
     .filter(Boolean);
   let desc = resolveCanonicalLabel(rawDesc, existingDescs);
 
-  if (type === 'gelir' && (cat === 'yemek-gelir' || payMethod === 'metropol')) {
-    payMethod = 'metropol';
-    loadMetropol();
-    addMetropolBalance(amount);
-    if (!desc.includes('[Metropol')) desc = `[Metropol Yükleme] ${desc}`;
-  } else if (type === 'gider' && payMethod === 'metropol') {
-    loadMetropol();
-    deductMetropolBalance(amount);
-    if (!desc.includes('[Metropol')) desc = `[Metropol] ${desc}`;
-  }
+  const prevFinance = (financeData || []).slice();
+  let prevMetropol = metropolBalance;
+  let metropolChanged = false;
 
-  financeData.push({ id: uid(), type, amount, catId: cat, desc, date, paymentMethod: payMethod, createdAt: Date.now() });
-  saveFinance();
-  closeAddTrans();
-  const toastMsg = payMethod === 'metropol'
-    ? (type === 'gelir' ? `🍽️ ${fmt(amount)} ₺ Metropol bakiyenize eklendi!` : `🍽️ ${fmt(amount)} ₺ yalnızca Metropol bakiyenizden düşüldü!`)
-    : ((type==='gelir'?'💚 Gelir':'🔴 Gider') + ' kaydedildi!');
-  toast(toastMsg,'ok');
-  renderFinDash();
-  renderFinTrans();
-  renderFinMonth();
-  updateFinDescDl();
-  if (typeof updateHomeSummary === 'function') updateHomeSummary();
-  if (typeof renderInvest === 'function') renderInvest();
+  const rollbackTrans = () => {
+    financeData = prevFinance;
+    if (metropolChanged) {
+      metropolBalance = prevMetropol;
+      safeStorageSet(getUserScopedKey(SMK), String(metropolBalance));
+      renderMetropol();
+    }
+  };
+
+  try {
+    if (type === 'gelir' && (cat === 'yemek-gelir' || payMethod === 'metropol')) {
+      payMethod = 'metropol';
+      loadMetropol();
+      prevMetropol = metropolBalance;
+      const mRes = addMetropolBalance(amount);
+      if (!mRes.ok) {
+        metropolBalance = prevMetropol;
+        showFormError('transFormErrorBox', `❌ İşlem eklenemedi (Metropol bakiyesi güncellenemedi): ${mRes.reason}`);
+        return;
+      }
+      metropolChanged = true;
+      if (!desc.includes('[Metropol')) desc = `[Metropol Yükleme] ${desc}`;
+    } else if (type === 'gider' && payMethod === 'metropol') {
+      loadMetropol();
+      prevMetropol = metropolBalance;
+      const mRes = deductMetropolBalance(amount);
+      if (!mRes.ok) {
+        metropolBalance = prevMetropol;
+        showFormError('transFormErrorBox', `❌ İşlem eklenemedi (Metropol bakiyesi güncellenemedi): ${mRes.reason}`);
+        return;
+      }
+      metropolChanged = true;
+      if (!desc.includes('[Metropol')) desc = `[Metropol] ${desc}`;
+    }
+
+    financeData.push({ id: uid(), type, amount, catId: cat, desc, date, paymentMethod: payMethod, createdAt: Date.now() });
+    const finRes = saveFinance();
+    if (!finRes.ok) {
+      rollbackTrans();
+      showFormError('transFormErrorBox', `❌ İşlem eklenemedi: ${finRes.reason}`);
+      return;
+    }
+
+    closeAddTrans();
+    renderFinDash();
+    renderFinTrans();
+    renderFinMonth();
+    updateFinDescDl();
+    if (typeof updateHomeSummary === 'function') updateHomeSummary();
+    if (typeof renderInvest === 'function') renderInvest();
+
+    const toastMsg = payMethod === 'metropol'
+      ? (type === 'gelir' ? `🍽️ ${fmt(amount)} ₺ Metropol bakiyenize eklendi!` : `🍽️ ${fmt(amount)} ₺ yalnızca Metropol bakiyenizden düşüldü!`)
+      : ((type==='gelir'?'💚 Gelir':'🔴 Gider') + ' kaydedildi!');
+    toast(toastMsg,'ok');
+  } catch (err) {
+    rollbackTrans();
+    showFormError('transFormErrorBox', `❌ İşlem eklenemedi: ${err && err.message ? err.message : 'Beklenmeyen bir hata oluştu.'}`);
+  }
 }
 
 function openTransDet(id) {
@@ -9120,8 +9481,7 @@ async function sbPullUserData(username) {
           createdAt: d.created_at ? new Date(d.created_at).getTime() : Date.now()
         };
       });
-      localStorage.setItem(getUserScopedKey(FSK), JSON.stringify(financeData));
-      localStorage.setItem(FSK, JSON.stringify(financeData));
+      safeStorageSet(getUserScopedKey(FSK), financeData);
     }
 
     if (!invRes.error && Array.isArray(invRes.data) && invRes.data.length > 0) {
@@ -9137,7 +9497,7 @@ async function sbPullUserData(username) {
         currentPrice: Number(d.buy_price || 0),
         date: d.date
       }));
-      localStorage.setItem(getUserScopedKey(SIK), JSON.stringify(investData));
+      safeStorageSet(getUserScopedKey(SIK), investData);
     }
 
     if (!billRes.error && Array.isArray(billRes.data) && billRes.data.length > 0) {
@@ -9149,8 +9509,7 @@ async function sbPullUserData(username) {
         isPaid: Boolean(d.is_paid),
         paidAt: d.paid_at
       }));
-      localStorage.setItem(getUserScopedKey(SBK), JSON.stringify(billsData));
-      localStorage.setItem(SBK, JSON.stringify(billsData));
+      safeStorageSet(getUserScopedKey(SBK), billsData);
     }
 
     if (!prodRes.error && Array.isArray(prodRes.data) && prodRes.data.length > 0) {
@@ -9165,19 +9524,17 @@ async function sbPullUserData(username) {
         img: d.image_url
       }));
       normalizeProductsCaseInPlace();
-      localStorage.setItem(getUserScopedKey(SK), JSON.stringify(products));
-      localStorage.setItem(SK, JSON.stringify(products));
+      safeStorageSet(getUserScopedKey(SK), products);
     }
 
     if (appRes.data) {
       if (typeof appRes.data.metropol_balance === 'number') {
         metropolBalance = Number(appRes.data.metropol_balance);
-        localStorage.setItem(getUserScopedKey(SMK), String(metropolBalance));
-        localStorage.setItem(SMK, String(metropolBalance));
+        safeStorageSet(getUserScopedKey(SMK), String(metropolBalance));
         updateMetropolUI();
       }
       if (appRes.data.last_backup_time) {
-        localStorage.setItem('mt_last_backup_time', appRes.data.last_backup_time);
+        safeStorageSet('mt_last_backup_time', appRes.data.last_backup_time);
         if (typeof updateAdminBackupStatus === 'function') updateAdminBackupStatus();
       }
     }

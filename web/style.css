@@ -2212,15 +2212,19 @@ body::before {
   background: var(--bg-surface2);
   border: 1px solid var(--bdr-hover);
   color: var(--txt);
-  padding: 12px 24px;
-  border-radius: var(--pill);
+  padding: 12px 22px;
+  border-radius: 14px;
   font-size: 13.5px;
   font-weight: 600;
+  line-height: 1.45;
   z-index: 1200;
   opacity: 0;
   transition: transform 0.35s var(--spring), opacity 0.25s var(--ease);
   box-shadow: 0 20px 40px rgba(0,0,0,0.6);
-  white-space: nowrap;
+  max-width: min(560px, calc(100vw - 24px));
+  width: max-content;
+  white-space: normal;
+  text-align: center;
 }
 .toast.show {
   transform: translateX(-50%) translateY(0);
@@ -3717,6 +3721,18 @@ body::before {
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
+}
+.form-err-box {
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  color: #fecaca;
+  border-radius: 10px;
+  padding: 10px 13px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  margin: 8px 0 4px;
+  word-break: break-word;
 }
 
 .pt-safe { padding-top: env(safe-area-inset-top, 0px); }
