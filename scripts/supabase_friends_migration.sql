@@ -17,7 +17,11 @@ ALTER TABLE public.mt_products ADD COLUMN IF NOT EXISTS brand TEXT;
 ALTER TABLE public.mt_products ADD COLUMN IF NOT EXISTS weight TEXT;
 ALTER TABLE public.mt_users ADD COLUMN IF NOT EXISTS friend_id TEXT;
 ALTER TABLE public.mt_users ADD COLUMN IF NOT EXISTS allow_friend_requests BOOLEAN DEFAULT true;
+ALTER TABLE public.mt_users ADD COLUMN IF NOT EXISTS display_name TEXT;
 ALTER TABLE public.mt_friendships ADD COLUMN IF NOT EXISTS blocked_by TEXT;
+ALTER TABLE public.mt_friendships ADD COLUMN IF NOT EXISTS removed_by TEXT;
+ALTER TABLE public.mt_friendships ADD COLUMN IF NOT EXISTS requester_display_name TEXT;
+ALTER TABLE public.mt_friendships ADD COLUMN IF NOT EXISTS recipient_display_name TEXT;
 
 ALTER TABLE public.mt_friendships ENABLE ROW LEVEL SECURITY;
 

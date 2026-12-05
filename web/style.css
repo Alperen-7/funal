@@ -3689,6 +3689,14 @@ html.auth-ready .auth-overlay {
   padding: 10px 12px;
   flex-wrap: wrap;
 }
+.friend-row-unfriend {
+  background: rgba(244, 63, 94, 0.08);
+  border-color: rgba(244, 63, 94, 0.38);
+}
+.friend-row-muted {
+  opacity: 0.78;
+  border-style: dashed;
+}
 .friend-row-info {
   min-width: 0;
   flex: 1;

@@ -80,12 +80,21 @@
 
         <form class="auth-form" id="registerForm" onsubmit="handleRegister(event)" novalidate autocomplete="off">
           <div class="fg">
-            <label for="regUsername">Kullanıcı Adı (Benzersiz) *</label>
+            <label for="regUsername">Giriş Kullanıcı Adı (Benzersiz) *</label>
             <div class="input-box">
               <span class="input-ico">👤</span>
               <input type="text" id="regUsername" placeholder="Örn: ahmet, mehmet12" autocapitalize="none" autocorrect="off" spellcheck="false" oninput="checkUsernameLive(this.value)" required />
             </div>
             <div class="live-check" id="regUserCheck"></div>
+          </div>
+
+          <div class="fg">
+            <label for="regDisplayName">Uygulama Görünen Adı (Opsiyonel — Arkadaşlarına Görünecek)</label>
+            <div class="input-box">
+              <span class="input-ico">🏷️</span>
+              <input type="text" id="regDisplayName" maxlength="24" placeholder="Örn: Alperen, MarketAvcısı (Boş bırakılabilir)" autocomplete="off" spellcheck="false" oninput="checkDisplayNameLive(this.value)" />
+            </div>
+            <div class="live-check" id="regDisplayNameCheck"></div>
           </div>
 
           <div class="fg">
@@ -558,6 +567,7 @@
       };
       const extendedRow = Object.assign({}, baseRow, {
         is_admin: isAdm,
+        display_name: (user.displayName || '').trim() || null,
         friend_id: user.friendId || computeUserFriendId(user.username),
         allow_friend_requests: user.allowFriendRequests !== false
       });
@@ -653,13 +663,15 @@
     }
 
     function clearAllAuthInputs() {
-      ['authUsername', 'authPin', 'regUsername', 'regPin', 'regSecA', 'forgotUser', 'forgotA', 'forgotRecKey', 'forgotNewPin'].forEach(id => {
+      ['authUsername', 'authPin', 'regUsername', 'regDisplayName', 'regPin', 'regSecA', 'forgotUser', 'forgotA', 'forgotRecKey', 'forgotNewPin'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.value = '';
       });
       document.querySelectorAll('.auth-error').forEach(e => e.classList.remove('show'));
       const checkEl = document.getElementById('regUserCheck');
       if (checkEl) { checkEl.style.display = 'none'; checkEl.textContent = ''; }
+      const dnCheckEl = document.getElementById('regDisplayNameCheck');
+      if (dnCheckEl) { dnCheckEl.style.display = 'none'; dnCheckEl.textContent = ''; }
       const qWrap = document.getElementById('forgotQWrap');
       if (qWrap) qWrap.classList.remove('show');
       const pinWrap = document.getElementById('forgotNewPinWrap');
@@ -735,7 +747,7 @@
           sessionStorage.removeItem('mt_auth_notice');
           sessionStorage.removeItem('mt_auth_notice_type');
           sessionStorage.setItem('mt_just_logged_in', '1');
-          sessionStorage.setItem('mt_welcome_toast', `✓ Hoş geldiniz, ${formatUserName(user.username)}!`);
+          sessionStorage.setItem('mt_welcome_toast', `✓ Hoş geldiniz, ${(user.displayName && user.displayName.trim()) ? user.displayName.trim() : formatUserName(user.username)}!`);
         }
       } catch (e) {}
       recordLoginLog(user.username, 'success', 'Oturum başarıyla açıldı');
@@ -847,6 +859,7 @@
           }
           const newUser = {
             username: data.username,
+            displayName: (data.display_name || '').trim(),
             friendId: data.friend_id || computeUserFriendId(data.username),
             allowFriendRequests: data.allow_friend_requests !== false,
             pinHash: data.pin_hash,
@@ -890,20 +903,75 @@
         'amk', 'amcik', 'amcuk', 'yarrak', 'yarak', 'siktir', 'sikeyim', 'sikerim', 'sikis',
         'orospu', 'pezevenk', 'yavsak', 'kahpe', 'kahbe', 'fahise', 'dassak', 'tasak',
         'saksocu', 'sakso', 'gotveren', 'gotlek', 'surtuk', 'gerizekali', 'dangalak',
-        'serefsiz', 'namussuz', 'kaltak', 'dildo', 'porno', 'amguard'
+        'serefsiz', 'namussuz', 'kaltak', 'dildo', 'porno', 'amguard',
+        'fuck', 'shit', 'bitch', 'asshole', 'pussy', 'cunt', 'whore', 'slut', 'dick',
+        'nazi', 'hitler', 'terorist', 'fetocu'
       ];
       for (const p of severePatterns) {
         if (collapsedStr.includes(p) || rawLetters.includes(p)) return true;
       }
-      const boundedWords = new Set(['sik', 'pic', 'got', 'bok', 'ibne', 'oc', 'mal', 'it', 'aq', 'salak', 'aptal', 'ahmak', 'hiyar', 'pust', 'kasar', 'kopek', 'domuz']);
+      const boundedWords = new Set([
+        'sik', 'pic', 'got', 'bok', 'ibne', 'oc', 'mk', 'mal', 'it', 'aq', 'sg',
+        'salak', 'aptal', 'ahmak', 'hiyar', 'pust', 'kasar', 'kopek', 'domuz',
+        'pkk', 'feto', 'isis', 'daes', 'sex', 'seks', 'meme', 'pipi', 'penis', 'vajina'
+      ]);
       for (const t of tokens) {
         const cToken = t.replace(/(.)\1+/g, '$1');
         if (boundedWords.has(t) || boundedWords.has(cToken)) return true;
-        for (const b of ['sik', 'pic', 'orospu', 'ibne', 'oc']) {
+        for (const b of ['sik', 'pic', 'orospu', 'ibne', 'oc', 'fuck', 'bitch']) {
           if (t.startsWith(b) || t.endsWith(b)) return true;
         }
       }
       return false;
+    }
+
+    function validateAppDisplayName(raw, currentUsername) {
+      const cleaned = String(raw || '').replace(/\s+/g, ' ').trim();
+      if (!cleaned) return { ok: false, reason: 'Görünen ad boş bırakılamaz.' };
+      if (cleaned.length < 2) return { ok: false, reason: 'Görünen ad en az 2 karakter olmalıdır.' };
+      if (cleaned.length > 24) return { ok: false, reason: 'Görünen ad en fazla 24 karakter olabilir.' };
+      if (!/^[a-zA-ZçğıöşüÇĞİÖŞÜ0-9 _.\-]+$/.test(cleaned)) {
+        return { ok: false, reason: 'Görünen ad yalnızca harf, rakam, boşluk, nokta, tire ve alt çizgi içerebilir.' };
+      }
+      if (cleaned.replace(/[^a-zA-ZçğıöşüÇĞİÖŞÜ0-9]/g, '').length < 2) {
+        return { ok: false, reason: 'Görünen ad en az 2 harf veya rakam içermelidir.' };
+      }
+      if (isProfaneOrInappropriate(cleaned)) {
+        return { ok: false, reason: 'Uygunsuz, küfür veya hakaret içeren görünen ad kabul edilmez!' };
+      }
+      const activeU = String(currentUsername || '').trim().toLowerCase();
+      if (activeU !== 'admin') {
+        const trMap = { 'ı': 'i', 'ğ': 'g', 'ü': 'u', 'ş': 's', 'ö': 'o', 'ç': 'c' };
+        let norm = cleaned.toLowerCase();
+        for (const [k, v] of Object.entries(trMap)) norm = norm.split(k).join(v);
+        const stripped = norm.replace(/[^a-z0-9]/g, '');
+        const words = norm.match(/[a-z0-9]+/g) || [];
+        const reserved = new Set(['admin', 'administrator', 'yonetici', 'sistem', 'system', 'moderator', 'destek', 'support', 'mytakip', 'root', 'superuser']);
+        if (reserved.has(stripped) || words.some(w => reserved.has(w))) {
+          return { ok: false, reason: 'Sistem veya yönetici kimliğini taklit eden görünen adlar kullanılamaz.' };
+        }
+      }
+      return { ok: true, value: cleaned };
+    }
+
+    function checkDisplayNameLive(val) {
+      const checkEl = document.getElementById('regDisplayNameCheck');
+      if (!checkEl) return;
+      const raw = String(val || '');
+      if (!raw.trim()) {
+        checkEl.style.display = 'none';
+        checkEl.textContent = '';
+        return;
+      }
+      const v = validateAppDisplayName(raw, '');
+      checkEl.style.display = 'block';
+      if (!v.ok) {
+        checkEl.style.color = 'var(--err)';
+        checkEl.textContent = '❌ ' + v.reason;
+      } else {
+        checkEl.style.color = 'var(--ok)';
+        checkEl.textContent = '✓ Bu görünen ad kullanılabilir.';
+      }
     }
 
     function checkUsernameLive(val) {
@@ -931,6 +999,7 @@
       if (e) e.preventDefault();
       loadUsers();
       const u = (document.getElementById('regUsername').value || '').trim().toLowerCase();
+      const rawDisplayName = (document.getElementById('regDisplayName')?.value || '').trim();
       const pin = (document.getElementById('regPin').value || '').trim();
       const q = document.getElementById('regSecQ').value;
       const a = (document.getElementById('regSecA').value || '').trim().toLowerCase();
@@ -941,13 +1010,25 @@
       if (!u || u.length < 3) { showError(errEl, errMsg, 'Kullanıcı adı en az 3 karakter olmalıdır.'); return; }
       if (isProfaneOrInappropriate(u)) { showError(errEl, errMsg, 'Kullanıcı adı uygunsuz ifadeler içeremez.'); return; }
       if (usersList.some(x => x.username.toLowerCase() === u)) { showError(errEl, errMsg, 'Bu kullanıcı adı zaten alınmış! Farklı bir kullanıcı adı seçin.'); return; }
+
+      let finalDisplayName = '';
+      if (rawDisplayName) {
+        const dnCheck = validateAppDisplayName(rawDisplayName, u);
+        if (!dnCheck.ok) {
+          showError(errEl, errMsg, dnCheck.reason);
+          return;
+        }
+        finalDisplayName = dnCheck.value;
+      }
+
       if (pin.length !== 6 || !/^\d{6}$/.test(pin)) { showError(errEl, errMsg, 'Şifre sadece rakamlardan oluşmalı ve tam 6 haneli olmalıdır.'); return; }
       if (!a) { showError(errEl, errMsg, 'Lütfen güvenlik sorusunun cevabını girin.'); return; }
 
       const recoveryKey = (document.getElementById('regGeneratedKey')?.value || generateSqlNewIdKey()).trim().toUpperCase();
       const prevUsers = usersList.slice();
-      usersList.push({
+      const createdUser = {
         username: u,
+        displayName: finalDisplayName,
         friendId: computeUserFriendId(u),
         allowFriendRequests: true,
         pinHash: hashPin(pin, u),
@@ -955,7 +1036,8 @@
         secAHash: hashSecAnswer(a, u),
         recoveryKeyHash: hashRecoveryKey(recoveryKey, u),
         createdAt: Date.now()
-      });
+      };
+      usersList.push(createdUser);
       const saveRes = saveUsers();
       if (!saveRes.ok) {
         usersList = prevUsers;
@@ -963,6 +1045,7 @@
         return;
       }
 
+      sbSyncUserToCloud(createdUser);
       recordLoginLog(u, 'register', 'Yeni kullanıcı kaydı oluşturuldu');
       try { if (navigator.clipboard) navigator.clipboard.writeText(recoveryKey); } catch (e) {}
 
