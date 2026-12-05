@@ -316,6 +316,11 @@
           <option value="Evcil Hayvan">🐾 Evcil Hayvan</option>
           <option value="Diğer">📦 Diğer</option>
         </select>
+        <select class="fsel" id="ownerFilter" onchange="applyFilters()" style="display:none">
+          <option value="all">👥 Tümü (Ben + Arkadaşlar)</option>
+          <option value="mine">👤 Sadece Benim</option>
+          <option value="friends">🤝 Sadece Arkadaşlar</option>
+        </select>
         <select class="fsel" id="sortFilter" onchange="applyFilters()">
           <option value="date-desc">En Yeni Önce</option>
           <option value="date-asc">En Eski Önce</option>
@@ -1207,15 +1212,23 @@
       <button type="button" class="mcls" onclick="closeUserSettingsModal()">✕</button>
     </div>
     <div style="padding:16px 20px;">
-      <div style="background:var(--bg-surface2);border:1px solid var(--bdr);border-radius:12px;padding:12px 16px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;">
+      <div style="background:var(--bg-surface2);border:1px solid var(--bdr);border-radius:12px;padding:12px 16px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
         <div>
           <div style="font-size:11px;color:var(--txt3);">Aktif Hesap</div>
           <div style="font-size:16px;font-weight:800;color:var(--txt);" id="settingsUsernameDisplay">Admin</div>
         </div>
+        <div style="text-align:right;">
+          <div style="font-size:10.5px;color:var(--txt3);margin-bottom:2px;">Kullanıcı ID (Arkadaşlık Kodu)</div>
+          <div style="display:inline-flex;align-items:center;gap:6px;">
+            <code id="settingsFriendIdDisplay" style="font-family:monospace;font-size:13px;font-weight:800;letter-spacing:0.8px;color:var(--pri-h);background:var(--pri-subtle);padding:4px 9px;border-radius:7px;border:1px solid rgba(99,102,241,0.3);">MT-000000</code>
+            <button type="button" class="btn-sec" style="padding:4px 9px;font-size:11.5px;border-radius:7px;" onclick="copyMyFriendId()" title="ID Kopyala">📋 Kopyala</button>
+          </div>
+        </div>
       </div>
 
-      <div style="display:flex;gap:8px;margin-bottom:16px;border-bottom:1px solid var(--bdr);padding-bottom:10px;">
+      <div style="display:flex;gap:8px;margin-bottom:16px;border-bottom:1px solid var(--bdr);padding-bottom:10px;flex-wrap:wrap;">
         <button type="button" class="pay-btn active" id="btnSettingsTabNotifications" onclick="switchSettingsTab('notifications')">🔔 Bildirimler</button>
+        <button type="button" class="pay-btn" id="btnSettingsTabFriends" onclick="switchSettingsTab('friends')">👥 Arkadaşlar <span id="settingsFriendsPendingBadge" style="display:none;margin-left:4px;background:var(--err);color:#fff;font-size:10.5px;font-weight:800;padding:1px 6px;border-radius:99px;">0</span></button>
         <button type="button" class="pay-btn" id="btnSettingsTabSecurity" onclick="switchSettingsTab('security')">🔑 Şifre Değiştir</button>
       </div>
 
@@ -1294,6 +1307,35 @@
             <input type="password" id="settingsConfirmPinInput" placeholder="Yeni PIN tekrarı" maxlength="6" inputmode="numeric" style="width:100%;box-sizing:border-box;background:var(--bg-surface2);border:1px solid var(--bdr);color:var(--txt);padding:8px 12px;border-radius:8px;font-size:13px;" />
           </div>
           <button type="button" class="btn-pri" style="width:100%;padding:10px;" onclick="submitChangeUserPin()">✓ Şifreyi / PIN'i Güncelle</button>
+        </div>
+      </div>
+
+      <div id="settingsTabContentFriends" style="display:none;">
+        <div style="background:rgba(99,102,241,0.08);border:1px solid rgba(99,102,241,0.28);border-radius:10px;padding:10px 12px;font-size:12px;color:var(--txt2);margin-bottom:14px;line-height:1.45;">
+          🛒 <strong>Sadece Market Ürünleri Paylaşılır:</strong> Arkadaşlık kabul edildiğinde iki taraf yalnızca <strong>Market</strong> bölümüne eklenen ürünleri (ve kimin eklediğini) görebilir. Gelir-Gider, bakiye ve yatırım verileriniz tamamen gizli kalır.
+        </div>
+
+        <div style="margin-bottom:16px;">
+          <label for="friendIdInput" style="font-size:12px;color:var(--txt);font-weight:600;display:block;margin-bottom:6px;">Arkadaş Ekle (Kullanıcı ID ile)</label>
+          <div style="display:flex;gap:8px;">
+            <input type="text" id="friendIdInput" placeholder="ör: MT-7K4M92" autocomplete="off" style="flex:1;font-family:monospace;text-transform:uppercase;letter-spacing:0.8px;background:var(--bg-surface2);border:1px solid var(--bdr);color:var(--txt);padding:9px 12px;border-radius:8px;font-size:13.5px;" />
+            <button type="button" class="btn-pri" style="width:auto;white-space:nowrap;padding:9px 14px;font-size:12.5px;" onclick="sendFriendRequest()">➕ İstek Gönder</button>
+          </div>
+        </div>
+
+        <div id="friendsIncomingWrap" style="margin-bottom:14px;display:none;">
+          <div style="font-size:12px;font-weight:700;color:var(--amber);margin-bottom:8px;">📩 Gelen Arkadaşlık İstekleri</div>
+          <div id="friendsIncomingList" class="friends-list"></div>
+        </div>
+
+        <div style="margin-bottom:14px;">
+          <div style="font-size:12px;font-weight:700;color:var(--txt);margin-bottom:8px;">🤝 Arkadaşlarım (Market Paylaşımı Aktif)</div>
+          <div id="friendsAcceptedList" class="friends-list"></div>
+        </div>
+
+        <div id="friendsOutgoingWrap" style="display:none;">
+          <div style="font-size:12px;font-weight:700;color:var(--txt3);margin-bottom:8px;">⏳ Gönderilen Bekleyen İstekler</div>
+          <div id="friendsOutgoingList" class="friends-list"></div>
         </div>
       </div>
     </div>
@@ -1715,6 +1757,28 @@ try {
   window.addEventListener('focus', checkInactivityTimeout);
 } catch(e) {}
 
+function computeUserFriendId(username) {
+  const base = String(username || '').trim().toLowerCase().replace(/^local_/, '');
+  if (!base) return 'MT-000000';
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let h1 = 2166136261 >>> 0;
+  let h2 = 5381 >>> 0;
+  for (let i = 0; i < base.length; i++) {
+    const ch = base.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 16777619) >>> 0;
+    h2 = (((h2 << 5) + h2) ^ ch) >>> 0;
+  }
+  let code = '';
+  let v1 = h1, v2 = h2;
+  for (let i = 0; i < 6; i++) {
+    const idx = ((i % 2 === 0 ? v1 : v2) + i * 7) % alphabet.length;
+    code += alphabet[Math.abs(idx)];
+    v1 = (v1 >>> 5) ^ (h2 >>> i);
+    v2 = (v2 >>> 5) ^ (h1 >>> i);
+  }
+  return 'MT-' + code;
+}
+
 function loadUsers() {
   try { usersList = JSON.parse(localStorage.getItem(USERS_KEY)) || []; }
   catch(e) { usersList = []; }
@@ -1745,6 +1809,10 @@ function loadUsers() {
       u.recoveryKeyHash = hashRecoveryKey('MT-' + u.username.toUpperCase().padEnd(4, 'X').slice(0,4) + '-SEC-KEY9', u.username);
       migrated = true;
     }
+    if (!u.friendId) {
+      u.friendId = computeUserFriendId(u.username);
+      migrated = true;
+    }
     if (u.emailNotificationEnabled === undefined && u.emailNotifications !== undefined) {
       u.emailNotificationEnabled = Boolean(u.emailNotifications && u.email && u.emailVerified);
     }
@@ -1760,6 +1828,7 @@ function loadUsers() {
   if (!usersList.length || !usersList.some(u => u.username.toLowerCase() === 'admin')) {
     usersList.push({
       username: 'admin',
+      friendId: computeUserFriendId('admin'),
       pinHash: hashPin('123456', 'admin'),
       secQ: 'En sevdiğin renk?',
       secAHash: hashSecAnswer('mavi', 'admin'),
@@ -1856,8 +1925,11 @@ function getDbUsername(username) {
 
 function getUserScopedKey(baseKey) {
   const active = localStorage.getItem(AUTH_KEY);
-  if (!active || active.toLowerCase() === 'admin') return baseKey;
-  return `${baseKey}_${active.toLowerCase()}`;
+  return getUserScopedKeyFor(baseKey, active);
+}
+function getUserScopedKeyFor(baseKey, username) {
+  if (!username || String(username).toLowerCase() === 'admin') return baseKey;
+  return `${baseKey}_${String(username).toLowerCase()}`;
 }
 
 function formatUserName(name) {
@@ -2535,6 +2607,7 @@ function handleRegister(e) {
 
   usersList.push({
     username: u,
+    friendId: computeUserFriendId(u),
     pinHash: pinHash,
     secQ: q,
     secAHash: secAHash,
@@ -4247,12 +4320,20 @@ function openUserSettingsModal() {
   const userDisplay = document.getElementById('settingsUsernameDisplay');
   if (userDisplay) userDisplay.textContent = formatUserName(user.username);
 
+  const fidEl = document.getElementById('settingsFriendIdDisplay');
+  if (fidEl) fidEl.textContent = user.friendId || computeUserFriendId(user.username);
+
   const qEl = document.getElementById('settingsSecQQuestion');
   if (qEl) qEl.textContent = user.secQ || 'En sevdiğin renk?';
 
   switchSettingsTab('notifications');
   setPinAuthMethod('secq');
   updateSettingsNotificationUI();
+  loadFriendships();
+  renderFriendsSettingsUI();
+  if (typeof sbSyncFriendships === 'function') {
+    sbSyncFriendships().then(() => { renderFriendsSettingsUI(); });
+  }
 
   const ov = document.getElementById('userSettingsOv');
   if (ov) ov.classList.add('open');
@@ -4269,25 +4350,402 @@ function closeUserSettingsModal() {
   if (np) np.value = '';
   const cp = document.getElementById('settingsConfirmPinInput');
   if (cp) cp.value = '';
+  const fi = document.getElementById('friendIdInput');
+  if (fi) fi.value = '';
 }
 
 function switchSettingsTab(tabName) {
   const tabNotif = document.getElementById('settingsTabContentNotifications');
   const tabSec = document.getElementById('settingsTabContentSecurity');
+  const tabFriends = document.getElementById('settingsTabContentFriends');
   const btnNotif = document.getElementById('btnSettingsTabNotifications');
   const btnSec = document.getElementById('btnSettingsTabSecurity');
+  const btnFriends = document.getElementById('btnSettingsTabFriends');
 
-  if (tabName === 'security') {
-    if (tabNotif) tabNotif.style.display = 'none';
-    if (tabSec) tabSec.style.display = 'block';
-    if (btnNotif) btnNotif.classList.remove('active');
-    if (btnSec) btnSec.classList.add('active');
-  } else {
-    if (tabNotif) tabNotif.style.display = 'block';
-    if (tabSec) tabSec.style.display = 'none';
-    if (btnNotif) btnNotif.classList.add('active');
-    if (btnSec) btnSec.classList.remove('active');
+  if (tabNotif) tabNotif.style.display = tabName === 'notifications' ? 'block' : 'none';
+  if (tabSec) tabSec.style.display = tabName === 'security' ? 'block' : 'none';
+  if (tabFriends) tabFriends.style.display = tabName === 'friends' ? 'block' : 'none';
+  if (btnNotif) { if (tabName === 'notifications') btnNotif.classList.add('active'); else btnNotif.classList.remove('active'); }
+  if (btnSec) { if (tabName === 'security') btnSec.classList.add('active'); else btnSec.classList.remove('active'); }
+  if (btnFriends) { if (tabName === 'friends') btnFriends.classList.add('active'); else btnFriends.classList.remove('active'); }
+
+  if (tabName === 'friends') {
+    loadFriendships();
+    renderFriendsSettingsUI();
+    if (typeof sbSyncFriendships === 'function') {
+      sbSyncFriendships().then(() => { renderFriendsSettingsUI(); });
+    }
   }
+}
+
+const FRIENDS_KEY = 'mt_friendships_v1';
+let friendshipsData = [];
+let friendProducts = [];
+
+function normalizeFriendUsername(u) {
+  return String(u || '').trim().toLowerCase();
+}
+
+function loadFriendships() {
+  try {
+    const raw = localStorage.getItem(FRIENDS_KEY);
+    friendshipsData = JSON.parse(raw) || [];
+    if (!Array.isArray(friendshipsData)) friendshipsData = [];
+  } catch(e) {
+    friendshipsData = [];
+  }
+  updateFriendPendingBadges();
+}
+
+function saveFriendships() {
+  try {
+    localStorage.setItem(FRIENDS_KEY, JSON.stringify(friendshipsData));
+  } catch(e) {}
+  updateFriendPendingBadges();
+}
+
+function getAcceptedFriends(username) {
+  const me = normalizeFriendUsername(username || localStorage.getItem(AUTH_KEY));
+  if (!me) return [];
+  const seen = new Set();
+  const out = [];
+  (friendshipsData || []).forEach(f => {
+    if (!f || f.status !== 'accepted') return;
+    const req = normalizeFriendUsername(f.requester);
+    const rec = normalizeFriendUsername(f.recipient);
+    let other = null;
+    let otherId = null;
+    if (req === me && rec && rec !== me) {
+      other = rec;
+      otherId = f.recipientFriendId || computeUserFriendId(rec);
+    } else if (rec === me && req && req !== me) {
+      other = req;
+      otherId = f.requesterFriendId || computeUserFriendId(req);
+    }
+    if (other && !seen.has(other)) {
+      seen.add(other);
+      out.push({
+        friendshipId: f.id,
+        username: other,
+        displayName: formatUserName(other),
+        friendId: otherId
+      });
+    }
+  });
+  return out;
+}
+
+function getIncomingFriendRequests(username) {
+  const me = normalizeFriendUsername(username || localStorage.getItem(AUTH_KEY));
+  if (!me) return [];
+  return (friendshipsData || []).filter(f =>
+    f && f.status === 'pending' && normalizeFriendUsername(f.recipient) === me
+  );
+}
+
+function getOutgoingFriendRequests(username) {
+  const me = normalizeFriendUsername(username || localStorage.getItem(AUTH_KEY));
+  if (!me) return [];
+  return (friendshipsData || []).filter(f =>
+    f && f.status === 'pending' && normalizeFriendUsername(f.requester) === me
+  );
+}
+
+function updateFriendPendingBadges() {
+  const pendingCount = getIncomingFriendRequests().length;
+  const tabBadge = document.getElementById('settingsFriendsPendingBadge');
+  if (tabBadge) {
+    tabBadge.textContent = String(pendingCount);
+    tabBadge.style.display = pendingCount > 0 ? 'inline-block' : 'none';
+  }
+}
+
+function copyMyFriendId() {
+  const activeUser = localStorage.getItem(AUTH_KEY);
+  if (!activeUser) return;
+  loadUsers();
+  const user = usersList.find(u => u.username.toLowerCase() === activeUser.toLowerCase());
+  const code = (user && user.friendId) ? user.friendId : computeUserFriendId(activeUser);
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(code);
+    }
+  } catch(e) {}
+  toast(`✓ Kullanıcı ID kopyalandı: ${code}`, 'ok');
+}
+
+async function findUserByFriendId(rawCode) {
+  const cleanCode = String(rawCode || '').trim().toUpperCase().replace(/\s+/g, '');
+  if (!cleanCode) return null;
+  loadUsers();
+  const localMatch = usersList.find(u => {
+    const uCode = (u.friendId || computeUserFriendId(u.username)).toUpperCase();
+    return uCode === cleanCode;
+  });
+  if (localMatch) {
+    return {
+      username: normalizeFriendUsername(localMatch.username),
+      friendId: (localMatch.friendId || computeUserFriendId(localMatch.username)).toUpperCase()
+    };
+  }
+  if (typeof initSupabase === 'function') {
+    try {
+      const sb = await initSupabase();
+      if (sb) {
+        const { data } = await sb.from('mt_users').select('username');
+        if (Array.isArray(data)) {
+          for (const row of data) {
+            if (!row || !row.username) continue;
+            const uname = normalizeFriendUsername(row.username);
+            if (!isLocalEnv() && uname.startsWith('local_')) continue;
+            const code = computeUserFriendId(uname).toUpperCase();
+            if (code === cleanCode) {
+              return { username: uname, friendId: code };
+            }
+          }
+        }
+      }
+    } catch(e) {}
+  }
+  return null;
+}
+
+async function sendFriendRequest() {
+  const activeUser = normalizeFriendUsername(localStorage.getItem(AUTH_KEY));
+  if (!activeUser) return;
+  const inp = document.getElementById('friendIdInput');
+  const rawCode = inp ? inp.value.trim().toUpperCase().replace(/\s+/g, '') : '';
+  if (!rawCode) {
+    toast('Lütfen arkadaşınızın Kullanıcı ID kodunu girin (ör: MT-XXXXXX).', 'err');
+    return;
+  }
+  const myCode = computeUserFriendId(activeUser).toUpperCase();
+  if (rawCode === myCode) {
+    toast('Kendi Kullanıcı ID\'nize arkadaşlık isteği gönderemezsiniz.', 'err');
+    return;
+  }
+
+  const target = await findUserByFriendId(rawCode);
+  if (!target || !target.username) {
+    toast(`"${rawCode}" ID\'sine sahip kullanıcı bulunamadı. ID\'yi kontrol edip tekrar deneyin.`, 'err');
+    return;
+  }
+  if (target.username === activeUser) {
+    toast('Kendinize arkadaşlık isteği gönderemezsiniz.', 'err');
+    return;
+  }
+
+  loadFriendships();
+  const existing = friendshipsData.find(f => {
+    const req = normalizeFriendUsername(f.requester);
+    const rec = normalizeFriendUsername(f.recipient);
+    return (req === activeUser && rec === target.username) || (req === target.username && rec === activeUser);
+  });
+
+  if (existing) {
+    if (existing.status === 'accepted') {
+      toast(`${formatUserName(target.username)} zaten arkadaşınız!`, 'ok');
+      return;
+    }
+    if (existing.status === 'pending') {
+      if (normalizeFriendUsername(existing.recipient) === activeUser) {
+        await respondFriendRequest(existing.id, 'accepted');
+        if (inp) inp.value = '';
+        return;
+      }
+      toast(`${formatUserName(target.username)} kullanıcısına zaten bekleyen isteğiniz var.`, 'err');
+      return;
+    }
+    friendshipsData = friendshipsData.filter(f => f.id !== existing.id);
+  }
+
+  const record = {
+    id: 'fr_' + uid(),
+    requester: activeUser,
+    recipient: target.username,
+    requesterFriendId: myCode,
+    recipientFriendId: target.friendId,
+    status: 'pending',
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  };
+  friendshipsData.push(record);
+  saveFriendships();
+  if (typeof sbUpsertFriendship === 'function') await sbUpsertFriendship(record);
+  if (inp) inp.value = '';
+  renderFriendsSettingsUI();
+  toast(`✓ ${formatUserName(target.username)} (${target.friendId}) kullanıcısına arkadaşlık isteği gönderildi!`, 'ok');
+}
+
+async function respondFriendRequest(friendshipId, newStatus) {
+  loadFriendships();
+  const rec = friendshipsData.find(f => String(f.id) === String(friendshipId));
+  if (!rec) return;
+  if (newStatus === 'accepted') {
+    rec.status = 'accepted';
+    rec.updatedAt = new Date().toISOString();
+    saveFriendships();
+    if (typeof sbUpsertFriendship === 'function') await sbUpsertFriendship(rec);
+    loadFriendProducts();
+    if (typeof sbPullFriendProducts === 'function') await sbPullFriendProducts();
+    renderAll();
+    renderFriendsSettingsUI();
+    toast(`✓ ${formatUserName(rec.requester)} ile arkadaş oldunuz! Artık Market ürünlerini karşılıklı görebilirsiniz.`, 'ok');
+  } else {
+    friendshipsData = friendshipsData.filter(f => String(f.id) !== String(friendshipId));
+    saveFriendships();
+    if (typeof sbDeleteFriendshipRemote === 'function') await sbDeleteFriendshipRemote(friendshipId);
+    renderFriendsSettingsUI();
+    toast('Arkadaşlık isteği reddedildi.', 'ok');
+  }
+}
+
+async function removeFriendship(friendshipId) {
+  loadFriendships();
+  const rec = friendshipsData.find(f => String(f.id) === String(friendshipId));
+  if (!rec) return;
+  const activeUser = normalizeFriendUsername(localStorage.getItem(AUTH_KEY));
+  const other = normalizeFriendUsername(rec.requester) === activeUser ? rec.recipient : rec.requester;
+  const isPending = rec.status === 'pending';
+  if (!isPending && !confirm(`${formatUserName(other)} arkadaşlıktan çıkarılsın mı? Market ürün paylaşımı iki taraflı olarak duracaktır.`)) return;
+  friendshipsData = friendshipsData.filter(f => String(f.id) !== String(friendshipId));
+  saveFriendships();
+  if (typeof sbDeleteFriendshipRemote === 'function') await sbDeleteFriendshipRemote(friendshipId);
+  loadFriendProducts();
+  renderAll();
+  renderFriendsSettingsUI();
+  toast(isPending ? 'Gönderilen istek iptal edildi.' : `${formatUserName(other)} arkadaşlıktan çıkarıldı.`, 'ok');
+}
+
+function renderFriendsSettingsUI() {
+  loadFriendships();
+  const incoming = getIncomingFriendRequests();
+  const accepted = getAcceptedFriends();
+  const outgoing = getOutgoingFriendRequests();
+
+  const incWrap = document.getElementById('friendsIncomingWrap');
+  const incList = document.getElementById('friendsIncomingList');
+  if (incWrap && incList) {
+    if (incoming.length > 0) {
+      incWrap.style.display = 'block';
+      incList.innerHTML = incoming.map(f => `
+        <div class="friend-row">
+          <div class="friend-row-info">
+            <div class="friend-row-name">👤 ${x(formatUserName(f.requester))}</div>
+            <div class="friend-row-id">${x(f.requesterFriendId || computeUserFriendId(f.requester))}</div>
+          </div>
+          <div class="friend-row-actions">
+            <button type="button" class="btn-pri" style="width:auto;padding:6px 12px;font-size:12px;" onclick="respondFriendRequest('${f.id}','accepted')">✓ Kabul Et</button>
+            <button type="button" class="btn-sec" style="padding:6px 10px;font-size:12px;color:var(--err);border-color:rgba(239,68,68,0.35);" onclick="respondFriendRequest('${f.id}','rejected')">✕ Reddet</button>
+          </div>
+        </div>
+      `).join('');
+    } else {
+      incWrap.style.display = 'none';
+      incList.innerHTML = '';
+    }
+  }
+
+  const accList = document.getElementById('friendsAcceptedList');
+  if (accList) {
+    if (accepted.length > 0) {
+      accList.innerHTML = accepted.map(fr => {
+        const cnt = friendProducts.filter(p => normalizeFriendUsername(p.ownerUsername) === fr.username).length;
+        return `
+          <div class="friend-row">
+            <div class="friend-row-info">
+              <div class="friend-row-name">🤝 ${x(fr.displayName)}</div>
+              <div class="friend-row-id">${x(fr.friendId)} · ${cnt} market ürünü</div>
+            </div>
+            <div class="friend-row-actions">
+              <button type="button" class="btn-sec" style="padding:6px 10px;font-size:11.5px;color:var(--err);border-color:rgba(239,68,68,0.35);" onclick="removeFriendship('${fr.friendshipId}')">Çıkar</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    } else {
+      accList.innerHTML = '<div style="font-size:12.5px;color:var(--txt3);background:var(--bg-surface2);border:1px dashed var(--bdr);border-radius:10px;padding:12px;text-align:center;">Henüz arkadaşınız yok. Yukarıdan Kullanıcı ID girerek arkadaş ekleyebilirsiniz.</div>';
+    }
+  }
+
+  const outWrap = document.getElementById('friendsOutgoingWrap');
+  const outList = document.getElementById('friendsOutgoingList');
+  if (outWrap && outList) {
+    if (outgoing.length > 0) {
+      outWrap.style.display = 'block';
+      outList.innerHTML = outgoing.map(f => `
+        <div class="friend-row">
+          <div class="friend-row-info">
+            <div class="friend-row-name">⏳ ${x(formatUserName(f.recipient))}</div>
+            <div class="friend-row-id">${x(f.recipientFriendId || computeUserFriendId(f.recipient))} · Onay bekleniyor</div>
+          </div>
+          <div class="friend-row-actions">
+            <button type="button" class="btn-sec" style="padding:6px 10px;font-size:11.5px;" onclick="removeFriendship('${f.id}')">İptal Et</button>
+          </div>
+        </div>
+      `).join('');
+    } else {
+      outWrap.style.display = 'none';
+      outList.innerHTML = '';
+    }
+  }
+}
+
+function loadFriendProducts() {
+  const accepted = getAcceptedFriends();
+  if (!accepted.length) {
+    friendProducts = [];
+    return;
+  }
+  const merged = [];
+  const seenIds = new Set();
+  accepted.forEach(fr => {
+    const key = getUserScopedKeyFor(SK, fr.username);
+    let rawList = [];
+    try {
+      rawList = JSON.parse(localStorage.getItem(key)) || [];
+    } catch(e) { rawList = []; }
+    if (!Array.isArray(rawList)) rawList = [];
+    rawList.forEach(p => {
+      if (!p || !p.name) return;
+      const pid = String(p.id || uid());
+      const compositeId = `frprod_${fr.username}_${pid}`;
+      if (seenIds.has(compositeId)) return;
+      seenIds.add(compositeId);
+      merged.push({
+        ...p,
+        id: compositeId,
+        originalId: pid,
+        name: formatTrLabel(p.name),
+        market: formatTrLabel(p.market || ''),
+        brand: formatTrLabel(p.brand || ''),
+        category: resolveCanonicalCategory(p.category || ''),
+        isFriendProduct: true,
+        ownerUsername: fr.username,
+        ownerDisplayName: fr.displayName,
+        ownerFriendId: fr.friendId
+      });
+    });
+  });
+  friendProducts = merged;
+}
+
+function getVisibleMarketProducts() {
+  const activeUser = normalizeFriendUsername(localStorage.getItem(AUTH_KEY)) || 'admin';
+  const myDisplay = formatUserName(activeUser);
+  const myFriendId = computeUserFriendId(activeUser);
+  const mine = (products || []).map(p => ({
+    ...p,
+    isFriendProduct: false,
+    ownerUsername: activeUser,
+    ownerDisplayName: myDisplay,
+    ownerFriendId: myFriendId
+  }));
+  return [...mine, ...(friendProducts || [])];
+}
+
+function findMarketProductById(id) {
+  return getVisibleMarketProducts().find(p => String(p.id) === String(id)) || null;
 }
 
 function updateSettingsNotificationUI() {
@@ -4808,11 +5266,18 @@ document.addEventListener('DOMContentLoaded', () => {
   dz.addEventListener('drop', e => { e.preventDefault(); dz.style.borderColor = ''; const f = e.dataTransfer.files[0]; if(f) processOcrFile(f); });
 });
 
+function stripTrCircumflex(str) {
+  return String(str || '')
+    .replace(/Â/g, 'A').replace(/â/g, 'a')
+    .replace(/Î/g, 'İ').replace(/î/g, 'i')
+    .replace(/Û/g, 'U').replace(/û/g, 'u')
+    .replace(/\u0302/g, '');
+}
 function normTr(str) {
-  return String(str || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('tr-TR');
+  return stripTrCircumflex(str).trim().replace(/\s+/g, ' ').toLocaleLowerCase('tr-TR');
 }
 function cleanLabel(str) {
-  return String(str || '').trim().replace(/\s+/g, ' ');
+  return stripTrCircumflex(str).trim().replace(/\s+/g, ' ');
 }
 function formatTrLabel(str) {
   const cleaned = cleanLabel(str);
@@ -4920,6 +5385,8 @@ function load() {
   if (normalizeProductsCaseInPlace()) {
     localStorage.setItem(key, JSON.stringify(products));
   }
+  loadFriendships();
+  loadFriendProducts();
   buildColors();
 }
 function save() {
@@ -4931,7 +5398,7 @@ function save() {
   }
 }
 function buildColors() {
-  [...new Set(products.map(p => normTr(p.market)).filter(Boolean))].forEach(k => { if(!colorMap[k]) colorMap[k] = COLORS[Object.keys(colorMap).length % COLORS.length]; });
+  [...new Set(getVisibleMarketProducts().map(p => normTr(p.market)).filter(Boolean))].forEach(k => { if(!colorMap[k]) colorMap[k] = COLORS[Object.keys(colorMap).length % COLORS.length]; });
 }
 function color(m) { const k=normTr(m); if(!k) return '#7c6af7'; if(!colorMap[k]) colorMap[k]=COLORS[Object.keys(colorMap).length%COLORS.length]; return colorMap[k]||'#7c6af7'; }
 
@@ -4947,31 +5414,34 @@ function switchTab(t) {
 function renderAll() { updateSB(); applyFilters(); updateMktFilter(); updateMktDl(); updateBrandDl(); updateWeightDl(); }
 
 function updateSB() {
-  document.getElementById('sTotalRec').textContent = products.length;
-  document.getElementById('sTotalMkt').textContent = new Set(products.map(p=>normTr(p.market)).filter(Boolean)).size;
-  document.getElementById('sUniq').textContent     = new Set(products.map(p=>normTr(p.name)).filter(Boolean)).size;
+  const visible = getVisibleMarketProducts();
+  document.getElementById('sTotalRec').textContent = visible.length;
+  document.getElementById('sTotalMkt').textContent = new Set(visible.map(p=>normTr(p.market)).filter(Boolean)).size;
+  document.getElementById('sUniq').textContent     = new Set(visible.map(p=>normTr(p.name)).filter(Boolean)).size;
 }
 
 function updateMktFilter() {
   const s = document.getElementById('mktFilter'), cur = s.value;
-  const m = dedupeTrLabels(products.map(p=>p.market));
+  const visible = getVisibleMarketProducts();
+  const m = dedupeTrLabels(visible.map(p=>p.market));
   s.innerHTML = '<option value="">Tüm Marketler</option>';
   m.forEach(v=>{ const o=document.createElement('option'); o.value=o.textContent=v; s.appendChild(o); });
   const matchedCur = m.find(v => normTr(v) === normTr(cur));
   if(matchedCur) s.value=matchedCur;
 }
 function updateMktDl() {
+  const visible = getVisibleMarketProducts();
   ['mktDl','cmpMktDl'].forEach(id=>{
     const dl=document.getElementById(id); if(!dl)return;
     dl.innerHTML='';
-    dedupeTrLabels(products.map(p=>p.market)).forEach(m=>{ const o=document.createElement('option'); o.value=m; dl.appendChild(o); });
+    dedupeTrLabels(visible.map(p=>p.market)).forEach(m=>{ const o=document.createElement('option'); o.value=m; dl.appendChild(o); });
   });
 }
 function updateBrandDl() {
   const dl = document.getElementById('brandDl');
   if (!dl) return;
   dl.innerHTML = '';
-  const brands = dedupeTrLabels(products.map(p => p.brand));
+  const brands = dedupeTrLabels(getVisibleMarketProducts().map(p => p.brand));
   brands.forEach(b => { const o = document.createElement('option'); o.value = b; dl.appendChild(o); });
 }
 function updateWeightDl() {
@@ -4979,7 +5449,7 @@ function updateWeightDl() {
   if (!dl) return;
   dl.innerHTML = '';
   const defaults = ['100 g', '200 g', '250 g', '500 g', '750 g', '1 kg', '200 ml', '500 ml', '1 L', '1.5 L'];
-  const saved = products.map(p => (p.weight || '').trim()).filter(Boolean);
+  const saved = getVisibleMarketProducts().map(p => (p.weight || '').trim()).filter(Boolean);
   const all = dedupeTrLabels([...saved, ...defaults], false);
   all.forEach(w => { const o = document.createElement('option'); o.value = w; dl.appendChild(o); });
 }
@@ -4988,10 +5458,23 @@ function applyFilters() {
   const q   = normTr(document.getElementById('searchInput').value);
   const mkt = document.getElementById('mktFilter').value;
   const catF = (document.getElementById('catFilter') ? document.getElementById('catFilter').value : '');
+  const ownerEl = document.getElementById('ownerFilter');
+  const hasFriends = getAcceptedFriends().length > 0 || friendProducts.length > 0;
+  if (ownerEl) {
+    ownerEl.style.display = hasFriends ? '' : 'none';
+    if (!hasFriends) ownerEl.value = 'all';
+  }
+  const ownerF = ownerEl ? ownerEl.value : 'all';
   const srt = document.getElementById('sortFilter').value;
   const mktKey = normTr(mkt);
   const catKey = normTr(catF);
-  let list = products.filter(p=>(!q||normTr(p.name).includes(q)||normTr(p.market).includes(q)||normTr(p.brand).includes(q)||normTr(p.weight).includes(q)||normTr(p.category).includes(q)||normTr(p.note).includes(q))&&(!mktKey||normTr(p.market)===mktKey)&&(!catKey||normTr(p.category)===catKey));
+  const allVisible = getVisibleMarketProducts();
+  let list = allVisible.filter(p => {
+    if (ownerF === 'mine' && p.isFriendProduct) return false;
+    if (ownerF === 'friends' && !p.isFriendProduct) return false;
+    const matchQ = !q || normTr(p.name).includes(q) || normTr(p.market).includes(q) || normTr(p.brand).includes(q) || normTr(p.weight).includes(q) || normTr(p.category).includes(q) || normTr(p.note).includes(q) || normTr(p.ownerDisplayName).includes(q);
+    return matchQ && (!mktKey || normTr(p.market) === mktKey) && (!catKey || normTr(p.category) === catKey);
+  });
   list.sort((a,b)=>{
     if(srt==='date-desc') return new Date(b.date)-new Date(a.date);
     if(srt==='date-asc')  return new Date(a.date)-new Date(b.date);
@@ -5005,18 +5488,20 @@ function applyFilters() {
 
 function buildPriceMap() {
   const m={};
-  products.forEach(p=>{ const k=normTr(p.name); if(!m[k])m[k]={min:Infinity,max:-Infinity,cnt:0}; if(+p.price<m[k].min)m[k].min=+p.price; if(+p.price>m[k].max)m[k].max=+p.price; m[k].cnt++; });
+  getVisibleMarketProducts().forEach(p=>{ const k=normTr(p.name); if(!m[k])m[k]={min:Infinity,max:-Infinity,cnt:0}; if(+p.price<m[k].min)m[k].min=+p.price; if(+p.price>m[k].max)m[k].max=+p.price; m[k].cnt++; });
   return m;
 }
 
 function renderGrid(list) {
   const grid = document.getElementById('prodGrid'), empty = document.getElementById('emptyState');
-  if (products.length === 0) { grid.innerHTML = ''; empty.style.display = 'block'; return; }
+  const allVisible = getVisibleMarketProducts();
+  if (allVisible.length === 0) { grid.innerHTML = ''; empty.style.display = 'block'; return; }
   empty.style.display = 'none';
   if (list.length === 0) {
     grid.innerHTML = '<p style="color:var(--txt3);padding:50px 0;text-align:center;grid-column:1/-1">Eşleşen ürün bulunamadı.</p>';
     return;
   }
+  const hasFriends = getAcceptedFriends().length > 0 || friendProducts.length > 0;
   const pm = buildPriceMap();
   grid.innerHTML = list.map(p => {
     const k = normTr(p.name), pm_ = pm[k];
@@ -5024,12 +5509,12 @@ function renderGrid(list) {
     const badge = multi && +p.price <= pm_.min ? '<div class="pb pb-cheap">✓ En Ucuz</div>' : (multi && +p.price >= pm_.max ? '<div class="pb pb-exp">↑ En Pahalı</div>' : '');
     const e = getCatEmoji(p.category), c = color(p.market);
 
-    const allSame = products
+    const allSame = allVisible
       .filter(item => normTr(item.name) === k)
       .sort((a,b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0));
 
-    const isLatest = allSame.length > 1 && allSame[0].id === p.id;
-    const olderRecords = allSame.filter(item => item.id !== p.id);
+    const isLatest = allSame.length > 1 && String(allSame[0].id) === String(p.id);
+    const olderRecords = allSame.filter(item => String(item.id) !== String(p.id));
 
     let historyBadge = '';
     if (olderRecords.length > 0) {
@@ -5063,17 +5548,21 @@ function renderGrid(list) {
       `;
     }
 
-    return `<div class="card" onclick="openDet('${p.id}')">
+    const ownerBadge = p.isFriendProduct
+      ? `<div class="c-owner c-owner-friend">👤 Ekleyen: ${x(p.ownerDisplayName)}</div>`
+      : (hasFriends ? `<div class="c-owner c-owner-me">👤 Ekleyen: Ben</div>` : '');
+
+    return `<div class="card${p.isFriendProduct ? ' card-friend' : ''}" onclick="openDet('${p.id}')">
       ${badge}
       ${isLatest ? '<div class="pb-latest">⚡ En Son Güncel</div>' : ''}
-      <div class="lock-b" title="Kayıt Kilitli">🔒</div>
+      <div class="lock-b" title="${p.isFriendProduct ? 'Arkadaş Paylaşımı' : 'Kayıt Kilitli'}">${p.isFriendProduct ? '🤝' : '🔒'}</div>
       ${p.img ? `<div class="ci-wrap" onclick="event.stopPropagation();openPhotoZoom('${p.id}')" title="Fotoğrafı büyütmek için tıklayın"><img class="ci" src="${p.img}" alt="${x(p.name)}" loading="lazy"><span class="ci-zoom-pill">🔍</span></div>` : `<div class="ci-ph">${e}</div>`}
       <div class="cb">
         <div class="ct">
           <div class="cn">${x(p.name)}</div>
           ${p.category ? `<div class="cc" title="${x(p.category)}">${e}</div>` : ''}
         </div>
-        ${(p.brand || p.weight) ? `<div class="c-meta-tags">${p.brand ? `<div class="c-brand">🏷️ ${x(p.brand)}</div>` : ''}${p.weight ? `<div class="c-weight">⚖️ ${x(p.weight)}</div>` : ''}</div>` : ''}
+        ${(p.brand || p.weight || ownerBadge) ? `<div class="c-meta-tags">${ownerBadge}${p.brand ? `<div class="c-brand">🏷️ ${x(p.brand)}</div>` : ''}${p.weight ? `<div class="c-weight">⚖️ ${x(p.weight)}</div>` : ''}</div>` : ''}
         <div class="cm">
           <div class="mdot" style="background:${c}"></div>
           <span>${x(p.market)}</span>
@@ -5106,19 +5595,20 @@ function cmpSearchInput() {
   const ac  = document.getElementById('cmpAcList');
   if(!val){ ac.style.display='none'; return; }
 
-  const names = dedupeTrLabels(products.map(p=>p.name)).filter(n=>normTr(n).includes(val));
+  const visible = getVisibleMarketProducts();
+  const names = dedupeTrLabels(visible.map(p=>p.name)).filter(n=>normTr(n).includes(val));
   if(!names.length){ ac.style.display='none'; return; }
 
   ac.innerHTML = names.slice(0,10).map(n=>{
     const nk = normTr(n);
-    const cnt = products.filter(p=>normTr(p.name)===nk).length;
+    const cnt = visible.filter(p=>normTr(p.name)===nk).length;
     return `<div class="cmp-ac-item" data-val="${x(n)}" onmousedown="selectCmpProduct(this.dataset.val)">${x(n)}<span class="ac-cnt">${cnt} kayıt</span></div>`;
   }).join('');
   ac.style.display='block';
 }
 
 function selectCmpProduct(name) {
-  const canonName = resolveCanonicalLabel(name, products.map(p => p.name));
+  const canonName = resolveCanonicalLabel(name, getVisibleMarketProducts().map(p => p.name));
   cmpCurrentName = canonName;
   document.getElementById('cmpSearch').value = canonName;
   document.getElementById('cmpAcList').style.display = 'none';
@@ -5148,7 +5638,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
 function renderCmpRecords() {
   const box = document.getElementById('cmpRecords');
   const name = normTr(cmpCurrentName);
-  const matches = products.filter(p => normTr(p.name) === name).sort((a,b)=>+a.price-+b.price);
+  const matches = getVisibleMarketProducts().filter(p => normTr(p.name) === name).sort((a,b)=>+a.price-+b.price);
 
   if(!matches.length){
     box.innerHTML = `<div class="cmp-empty"><div class="ei">💾</div><p>Bu ürün için kayıtlı fiyat yok.<br>Sol tarafta bir fiyat girerek kaydedin.</p></div>`;
@@ -5159,10 +5649,11 @@ function renderCmpRecords() {
     const c=color(p.market), w=maxP>0?(+p.price/maxP*100).toFixed(1):100;
     const best=+p.price===minP&&matches.length>1, worst=+p.price===maxP&&matches.length>1&&i===matches.length-1;
     const lbl=best?'<div class="cmp-rec-lbl lbl-best">✓ En Ucuz</div>':worst?'<div class="cmp-rec-lbl lbl-worst">↑ En Pahalı</div>':'';
+    const ownerTag = p.isFriendProduct ? ` <span class="c-owner-inline">👤 ${x(p.ownerDisplayName)}</span>` : '';
     return `<div class="cmp-rec ${best?'best':worst?'worst':''}">
       <div class="cmp-rec-dot" style="background:${c}"></div>
       <div class="cmp-rec-info">
-        <div class="cmp-rec-mkt">${x(p.market)}${p.brand ? ` <span style="font-size:11px;color:var(--txt3);font-weight:normal">(${x(p.brand)})</span>` : ''}${p.weight ? ` <span style="font-size:11px;color:var(--cyan);font-weight:600">· ${x(p.weight)}</span>` : ''}</div>
+        <div class="cmp-rec-mkt">${x(p.market)}${p.brand ? ` <span style="font-size:11px;color:var(--txt3);font-weight:normal">(${x(p.brand)})</span>` : ''}${p.weight ? ` <span style="font-size:11px;color:var(--cyan);font-weight:600">· ${x(p.weight)}</span>` : ''}${ownerTag}</div>
         <div class="cmp-rec-date">📅 ${fmtD(p.date)}</div>
         <div class="cmp-rec-bar"><div class="cmp-rec-bfill" style="width:${w}%;background:${c}"></div></div>
       </div>
@@ -5181,7 +5672,7 @@ function updateVerdict() {
   if(isNaN(price)||price<=0||!mkt){ box.style.display='none'; return; }
 
   const name    = normTr(cmpCurrentName);
-  const matches = products.filter(p=>normTr(p.name)===name);
+  const matches = getVisibleMarketProducts().filter(p=>normTr(p.name)===name);
   if(!matches.length){ box.style.display='none'; return; }
 
   const minP     = Math.min(...matches.map(p=>+p.price));
@@ -5758,7 +6249,7 @@ function removeProductPhoto(prodId) {
 
 let photoZoomedIn = false;
 function openPhotoZoom(prodId) {
-  const p = products.find(x => String(x.id) === String(prodId));
+  const p = findMarketProductById(prodId);
   if (!p || !p.img) return;
   const ov = document.getElementById('photoZoomOv');
   const imgEl = document.getElementById('photoZoomImg');
@@ -6734,11 +7225,12 @@ function addSelectedOcr() {
 }
 
 function openDet(id) {
-  const p=products.find(x=>x.id===id); if(!p) return;
+  const p = findMarketProductById(id); if(!p) return;
+  const isFriend = Boolean(p.isFriendProduct);
   const c=color(p.market), e=getCatEmoji(p.category);
   const k = normTr(p.name);
 
-  const allSame = products
+  const allSame = getVisibleMarketProducts()
     .filter(s => normTr(s.name) === k)
     .sort((a,b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0));
 
@@ -6752,7 +7244,7 @@ function openDet(id) {
         </div>
         <div class="det-history-list">
           ${allSame.map((item, idx) => {
-            const isCur = item.id === p.id;
+            const isCur = String(item.id) === String(p.id);
             const isLatest = idx === 0;
             const nextOlder = allSame[idx + 1];
             let changeHtml = '';
@@ -6767,10 +7259,11 @@ function openDet(id) {
                 changeHtml = `<span class="det-diff diff-same">🟰 Fiyat aynı</span>`;
               }
             }
+            const whoTag = item.isFriendProduct ? `<span class="c-owner-inline">👤 ${x(item.ownerDisplayName)}</span>` : '';
             return `
               <div class="det-hist-item ${isCur ? 'active-item' : ''}">
                 <div class="det-hist-left">
-                  <div class="det-hist-mkt" style="border-left: 3px solid ${color(item.market)}">${x(item.market)}</div>
+                  <div class="det-hist-mkt" style="border-left: 3px solid ${color(item.market)}">${x(item.market)} ${whoTag}</div>
                   <div class="det-hist-date">📅 ${fmtD(item.date)}</div>
                   ${isLatest ? '<span class="tag-newest">En Son Güncel</span>' : ''}
                   ${isCur && !isLatest ? '<span class="tag-this">Bu Kayıt</span>' : ''}
@@ -6787,20 +7280,40 @@ function openDet(id) {
     `;
   }
 
-  const photoSection = p.img
-    ? `<div class="di-wrap" onclick="openPhotoZoom('${p.id}')" title="Fotoğrafı büyütmek için tıklayın"><img class="di" src="${p.img}" alt="${x(p.name)}"><div class="di-zoom-badge">🔍 Büyüt</div></div>
-       <div class="di-photo-actions">
-         <button type="button" class="btn-sec" onclick="openPhotoZoom('${p.id}')">🔍 Büyüt</button>
-         <button type="button" class="btn-sec" onclick="openAttachPhotoModal('${p.id}')">📷 Değiştir</button>
-         <button type="button" class="btn-sec di-btn-rm" onclick="removeProductPhoto('${p.id}')">🗑 Kaldır</button>
-       </div>`
-    : `<div class="di-ph" style="cursor:pointer;flex-direction:column;gap:6px;" onclick="openAttachPhotoModal('${p.id}')" title="Fotoğraf Eklemek İçin Tıklayın"><div style="font-size:36px">${e}</div><span style="font-size:12px;color:var(--pri-light);font-weight:600;">📷 Fotoğraf Ekle</span><span style="font-size:10.5px;color:var(--txt3);">Kare veya dikdörtgen kırparak ekleyin</span></div>
-       <button type="button" class="btn-sec" style="width:100%;margin-top:4px;margin-bottom:12px;display:flex;align-items:center;justify-content:center;gap:8px;border-color:var(--pri);color:var(--pri-light);" onclick="openAttachPhotoModal('${p.id}')">📷 Ürüne Fotoğraf Ekle</button>`;
+  let photoSection = '';
+  if (p.img) {
+    photoSection = isFriend
+      ? `<div class="di-wrap" onclick="openPhotoZoom('${p.id}')" title="Fotoğrafı büyütmek için tıklayın"><img class="di" src="${p.img}" alt="${x(p.name)}"><div class="di-zoom-badge">🔍 Büyüt</div></div>
+         <div class="di-photo-actions" style="grid-template-columns:1fr;">
+           <button type="button" class="btn-sec" onclick="openPhotoZoom('${p.id}')">🔍 Fotoğrafı Büyüt</button>
+         </div>`
+      : `<div class="di-wrap" onclick="openPhotoZoom('${p.id}')" title="Fotoğrafı büyütmek için tıklayın"><img class="di" src="${p.img}" alt="${x(p.name)}"><div class="di-zoom-badge">🔍 Büyüt</div></div>
+         <div class="di-photo-actions">
+           <button type="button" class="btn-sec" onclick="openPhotoZoom('${p.id}')">🔍 Büyüt</button>
+           <button type="button" class="btn-sec" onclick="openAttachPhotoModal('${p.id}')">📷 Değiştir</button>
+           <button type="button" class="btn-sec di-btn-rm" onclick="removeProductPhoto('${p.id}')">🗑 Kaldır</button>
+         </div>`;
+  } else {
+    photoSection = isFriend
+      ? `<div class="di-ph"><div style="font-size:36px">${e}</div></div>`
+      : `<div class="di-ph" style="cursor:pointer;flex-direction:column;gap:6px;" onclick="openAttachPhotoModal('${p.id}')" title="Fotoğraf Eklemek İçin Tıklayın"><div style="font-size:36px">${e}</div><span style="font-size:12px;color:var(--pri-light);font-weight:600;">📷 Fotoğraf Ekle</span><span style="font-size:10.5px;color:var(--txt3);">Kare veya dikdörtgen kırparak ekleyin</span></div>
+         <button type="button" class="btn-sec" style="width:100%;margin-top:4px;margin-bottom:12px;display:flex;align-items:center;justify-content:center;gap:8px;border-color:var(--pri);color:var(--pri-light);" onclick="openAttachPhotoModal('${p.id}')">📷 Ürüne Fotoğraf Ekle</button>`;
+  }
+
+  const ownerRow = isFriend
+    ? `<div class="dl"><span>👤 Ekleyen</span><span style="font-weight:700;color:var(--ok)">🤝 ${x(p.ownerDisplayName)} <span style="font-size:11px;color:var(--txt3);font-family:monospace">(${x(p.ownerFriendId || '')})</span></span></div>`
+    : `<div class="dl"><span>👤 Ekleyen</span><span style="font-weight:600;color:var(--pri-h)">Ben (${x(p.ownerDisplayName)})</span></div>`;
+
+  const footerActions = isFriend
+    ? `<div class="d-lock" style="border-color:rgba(16,185,129,0.3);color:var(--ok);">🤝 Bu ürün arkadaşınız <strong>${x(p.ownerDisplayName)}</strong> tarafından paylaşıldı (yalnızca görüntüleme).</div>`
+    : `<div class="d-lock">🔒 Bu kayıt kilitlidir — fiyat değiştirilemez.</div>
+       <button class="btn-del" onclick="delProduct('${p.id}')">🗑 Bu Kaydı Sil</button>`;
 
   document.getElementById('detTitle').textContent=p.name;
   document.getElementById('detContent').innerHTML=`
     ${photoSection}
     <div class="dp">${fmt(p.price)}<span class="tl">₺</span></div>
+    ${ownerRow}
     <div class="dl"><span>🏪 Market</span><span style="display:flex;align-items:center;gap:6px"><span style="width:7px;height:7px;border-radius:50%;background:${c};display:inline-block"></span>${x(p.market)}</span></div>
     ${p.brand?`<div class="dl"><span>🏷️ Marka</span><span style="font-weight:600;color:var(--txt)">${x(p.brand)}</span></div>`:''}
     ${p.weight?`<div class="dl"><span>⚖️ Gramaj / Miktar</span><span style="font-weight:600;color:var(--cyan)">${x(p.weight)}</span></div>`:''}
@@ -6809,8 +7322,7 @@ function openDet(id) {
     ${p.note?`<div class="dl"><span>📝 Not</span><span style="max-width:60%;text-align:right">${x(p.note)}</span></div>`:''}
     <div class="dl"><span>⏱️ Eklenme</span><span>${fmtDT(p.createdAt)}</span></div>
     ${cmpH}
-    <div class="d-lock">🔒 Bu kayıt kilitlidir — fiyat değiştirilemez.</div>
-    <button class="btn-del" onclick="delProduct('${p.id}')">🗑 Bu Kaydı Sil</button>`;
+    ${footerActions}`;
   document.getElementById('detOv').classList.add('open');
 }
 function closeDet() { document.getElementById('detOv').classList.remove('open'); }
@@ -8670,12 +9182,119 @@ async function sbPullUserData(username) {
       }
     }
 
+    if (typeof sbSyncFriendships === 'function') await sbSyncFriendships();
+    if (typeof sbPullFriendProducts === 'function') await sbPullFriendProducts();
+
     if (typeof renderFinDash === 'function' && currentFinTab === 'dash') renderFinDash();
     if (typeof renderFinTrans === 'function' && currentFinTab === 'trans') renderFinTrans();
     if (typeof renderInvest === 'function') renderInvest();
     if (typeof renderBills === 'function') renderBills();
     if (typeof renderAll === 'function') renderAll();
     if (typeof updateHomeSummary === 'function') updateHomeSummary();
+  } catch(e) {}
+}
+
+async function sbUpsertFriendship(record) {
+  const sb = await initSupabase();
+  if (!sb || !record || !record.id) return;
+  try {
+    await sb.from('mt_friendships').upsert({
+      id: String(record.id),
+      requester: getDbUsername(record.requester),
+      recipient: getDbUsername(record.recipient),
+      requester_friend_id: record.requesterFriendId || computeUserFriendId(record.requester),
+      recipient_friend_id: record.recipientFriendId || computeUserFriendId(record.recipient),
+      status: record.status || 'pending',
+      created_at: record.createdAt || new Date().toISOString(),
+      updated_at: record.updatedAt || new Date().toISOString()
+    });
+  } catch(e) {}
+}
+
+async function sbDeleteFriendshipRemote(id) {
+  const sb = await initSupabase();
+  if (!sb || !id) return;
+  try {
+    await sb.from('mt_friendships').delete().eq('id', String(id));
+  } catch(e) {}
+}
+
+async function sbSyncFriendships() {
+  const sb = await initSupabase();
+  const active = localStorage.getItem(AUTH_KEY);
+  if (!sb || !active) return;
+  const dbUser = getDbUsername(active);
+  try {
+    const [reqRes, recRes] = await Promise.all([
+      sb.from('mt_friendships').select('*').eq('requester', dbUser),
+      sb.from('mt_friendships').select('*').eq('recipient', dbUser)
+    ]);
+    if (reqRes.error && recRes.error) return;
+    const remoteRows = [...(reqRes.data || []), ...(recRes.data || [])];
+    const map = new Map();
+    loadFriendships();
+    (friendshipsData || []).forEach(f => { if (f && f.id) map.set(String(f.id), f); });
+    remoteRows.forEach(r => {
+      if (!r || !r.id) return;
+      const cleanReq = isLocalEnv() ? r.requester : String(r.requester || '').replace(/^local_/, '');
+      const cleanRec = isLocalEnv() ? r.recipient : String(r.recipient || '').replace(/^local_/, '');
+      map.set(String(r.id), {
+        id: String(r.id),
+        requester: normalizeFriendUsername(cleanReq),
+        recipient: normalizeFriendUsername(cleanRec),
+        requesterFriendId: r.requester_friend_id || computeUserFriendId(cleanReq),
+        recipientFriendId: r.recipient_friend_id || computeUserFriendId(cleanRec),
+        status: r.status || 'pending',
+        createdAt: r.created_at || new Date().toISOString(),
+        updatedAt: r.updated_at || new Date().toISOString()
+      });
+    });
+    friendshipsData = Array.from(map.values());
+    saveFriendships();
+  } catch(e) {}
+}
+
+async function sbPullFriendProducts() {
+  loadFriendProducts();
+  const sb = await initSupabase();
+  const accepted = getAcceptedFriends();
+  if (!sb || !accepted.length) return;
+  try {
+    const dbNames = accepted.map(fr => getDbUsername(fr.username));
+    const { data, error } = await sb.from('mt_products').select('*').in('username', dbNames);
+    if (error || !Array.isArray(data)) return;
+    const mergedMap = new Map();
+    friendProducts.forEach(p => mergedMap.set(String(p.id), p));
+    data.forEach(d => {
+      if (!d || !d.name) return;
+      const cleanOwner = isLocalEnv()
+        ? normalizeFriendUsername(d.username)
+        : normalizeFriendUsername(String(d.username || '').replace(/^local_/, ''));
+      const fr = accepted.find(a => a.username === cleanOwner);
+      if (!fr) return;
+      const pid = String(d.id);
+      const compositeId = `frprod_${fr.username}_${pid}`;
+      mergedMap.set(compositeId, {
+        id: compositeId,
+        originalId: pid,
+        name: formatTrLabel(d.name),
+        brand: formatTrLabel(d.brand || ''),
+        weight: cleanLabel(d.weight || ''),
+        category: resolveCanonicalCategory(d.category || ''),
+        price: Number(d.price || 0),
+        market: formatTrLabel(d.market || ''),
+        date: d.date || (d.created_at ? String(d.created_at).slice(0, 10) : new Date().toISOString().split('T')[0]),
+        note: d.note || '',
+        img: d.image_url || null,
+        createdAt: d.created_at || new Date().toISOString(),
+        isFriendProduct: true,
+        ownerUsername: fr.username,
+        ownerDisplayName: fr.displayName,
+        ownerFriendId: fr.friendId
+      });
+    });
+    friendProducts = Array.from(mergedMap.values());
+    if (typeof renderAll === 'function') renderAll();
   } catch(e) {}
 }
 
