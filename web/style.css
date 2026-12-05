@@ -3697,6 +3697,100 @@ html.auth-ready .auth-overlay {
   opacity: 0.78;
   border-style: dashed;
 }
+.hdr-notif-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 99px;
+  background: var(--err);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.25);
+}
+.home-friend-notif {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 560px;
+  margin: 14px auto 4px;
+  padding: 12px 15px;
+  background: rgba(99, 102, 241, 0.14);
+  border: 1px solid rgba(99, 102, 241, 0.45);
+  border-radius: 14px;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+}
+.home-friend-notif:hover {
+  transform: translateY(-1px);
+  background: rgba(99, 102, 241, 0.2);
+  border-color: rgba(129, 140, 248, 0.7);
+}
+.home-friend-notif.has-unfriend {
+  background: rgba(244, 63, 94, 0.12);
+  border-color: rgba(244, 63, 94, 0.45);
+}
+.home-friend-notif-ico {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: rgba(99, 102, 241, 0.22);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  flex-shrink: 0;
+}
+.home-friend-notif.has-unfriend .home-friend-notif-ico {
+  background: rgba(244, 63, 94, 0.22);
+}
+.home-friend-notif-body {
+  flex: 1;
+  min-width: 0;
+}
+.home-friend-notif-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--txt);
+  line-height: 1.3;
+}
+.home-friend-notif-sub {
+  font-size: 12px;
+  color: var(--txt2);
+  margin-top: 2px;
+  line-height: 1.35;
+}
+.home-friend-notif-cta {
+  padding: 6px 12px;
+  border-radius: 9px;
+  background: var(--pri);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.settings-friend-notif {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 13px;
+  margin-bottom: 16px;
+  border-radius: 10px;
+  background: rgba(99, 102, 241, 0.12);
+  border: 1px solid rgba(99, 102, 241, 0.38);
+  cursor: pointer;
+}
+.settings-friend-notif.has-unfriend {
+  background: rgba(244, 63, 94, 0.1);
+  border-color: rgba(244, 63, 94, 0.4);
+}
 .friend-row-info {
   min-width: 0;
   flex: 1;

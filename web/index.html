@@ -243,9 +243,10 @@
     </div>
 
     <div class="admin-badge-wrap" id="hdrAdminBadge" style="display:none">
-      <button type="button" class="btn-sec" onclick="openUserSettingsModal()" title="Kullanıcı İşlemleri ve Ayarlar" style="padding:4px 9px;font-size:12px;border-radius:var(--pill);display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
+      <button type="button" class="btn-sec" id="hdrUserSettingsBtn" onclick="openUserSettingsModal()" title="Kullanıcı İşlemleri ve Ayarlar" style="padding:4px 9px;font-size:12px;border-radius:var(--pill);display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
         <span class="admin-badge-name">👤 Admin</span>
         <span style="font-size:11px;opacity:0.85;">⚙️</span>
+        <span id="hdrFriendsPendingBadge" class="hdr-notif-badge" style="display:none" title="Bekleyen arkadaşlık bildirimi">0</span>
       </button>
       <button class="btn-logout" onclick="handleLogout()" title="Oturumu Kapat">Çıkış</button>
     </div>
@@ -257,9 +258,18 @@
   <section class="sec-page active" id="sec-home">
     <div class="landing">
       <div class="landing-hero">
-        <div class="landing-badge" style="cursor:pointer;" onclick="openUserSettingsModal()">✨ Kişisel Finans & Takip Sistemi · ⚙️ Kullanıcı İşlemleri</div>
+        <div class="landing-badge" style="cursor:pointer;" onclick="openUserSettingsModal()">✨ Kişisel Finans &amp; Takip Sistemi · ⚙️ Kullanıcı İşlemleri <span id="homeLandingNotifBadge" class="hdr-notif-badge" style="display:none;margin-left:6px;">0</span></div>
         <h1>Hoş Geldiniz, <em id="homeWelcomeUser" style="cursor:pointer;text-decoration:underline dashed;" onclick="openUserSettingsModal()" title="Kullanıcı İşlemleri için tıklayın">Kullanıcı</em> 👋</h1>
         <p>Yönetmek istediğiniz finansal alanı seçin</p>
+
+        <div id="homeFriendNotifBanner" class="home-friend-notif" style="display:none" onclick="openUserSettingsModal('friends')" role="button" tabindex="0">
+          <div class="home-friend-notif-ico">🔔</div>
+          <div class="home-friend-notif-body">
+            <div class="home-friend-notif-title" id="homeFriendNotifTitle">Yeni arkadaşlık bildiriminiz var</div>
+            <div class="home-friend-notif-sub" id="homeFriendNotifSub">İncelemek için tıklayın</div>
+          </div>
+          <span class="home-friend-notif-cta">İncele →</span>
+        </div>
 
         <div class="home-wealth-bar" id="homeWealthBar">
           <div class="hw-item" onclick="goApp('finance')" title="Gelir / Gider Modülüne Git">
@@ -1255,6 +1265,14 @@
       </div>
 
       <div id="settingsTabContentNotifications">
+        <div id="settingsNotifFriendBanner" class="settings-friend-notif" style="display:none" onclick="switchSettingsTab('friends')" role="button" tabindex="0">
+          <div style="flex:1;min-width:0;">
+            <div style="font-size:13px;font-weight:700;color:var(--txt);" id="settingsNotifFriendTitle">📩 Bekleyen arkadaşlık bildirimi</div>
+            <div style="font-size:11.5px;color:var(--txt2);margin-top:2px;" id="settingsNotifFriendSub">Onaylamak veya incelemek için Arkadaşlar sekmesine geçin.</div>
+          </div>
+          <span class="btn-pri" style="width:auto;padding:6px 12px;font-size:11.5px;white-space:nowrap;">👥 İncele</span>
+        </div>
+
         <div style="margin-bottom:18px;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
             <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
@@ -2145,6 +2163,7 @@ function checkAuth() {
       loadInvest();
       loadBills();
       loadInvestTrades();
+      loadFriendships();
       goHome();
       setTimeout(() => {
         if (typeof sbPullUserData === 'function') sbPullUserData(activeUser);
@@ -2965,6 +2984,10 @@ function handleLogout() {
   investTrades = [];
   billsData = [];
   products = [];
+  friendProducts = [];
+  if (typeof _seenFriendNotifIds !== 'undefined' && _seenFriendNotifIds && typeof _seenFriendNotifIds.clear === 'function') {
+    _seenFriendNotifIds.clear();
+  }
   metropolBalance = 0;
   currentApp = 'home';
   document.querySelectorAll('.sec-page').forEach(s => s.classList.remove('active'));
@@ -4519,7 +4542,7 @@ function refreshUserProfileLabels(user) {
   }
 }
 
-function openUserSettingsModal() {
+function openUserSettingsModal(initialTab) {
   const activeUser = localStorage.getItem(AUTH_KEY);
   if (!activeUser) return;
   loadUsers();
@@ -4539,7 +4562,8 @@ function openUserSettingsModal() {
   const qEl = document.getElementById('settingsSecQQuestion');
   if (qEl) qEl.textContent = user.secQ || 'En sevdiğin renk?';
 
-  switchSettingsTab('notifications');
+  const targetTab = (initialTab === 'friends' || initialTab === 'security') ? initialTab : 'notifications';
+  switchSettingsTab(targetTab);
   setPinAuthMethod('secq');
   updateSettingsNotificationUI();
   loadFriendships();
@@ -4859,11 +4883,83 @@ function getKeptUnfriendRecords(username) {
 }
 
 function updateFriendPendingBadges() {
-  const pendingCount = getIncomingFriendRequests().length + getIncomingUnfriendNotices().length;
+  const incomingReqs = getIncomingFriendRequests();
+  const unfriendNotices = getIncomingUnfriendNotices();
+  const reqCount = incomingReqs.length;
+  const unfCount = unfriendNotices.length;
+  const totalCount = reqCount + unfCount;
+
   const tabBadge = document.getElementById('settingsFriendsPendingBadge');
   if (tabBadge) {
-    tabBadge.textContent = String(pendingCount);
-    tabBadge.style.display = pendingCount > 0 ? 'inline-block' : 'none';
+    tabBadge.textContent = String(totalCount);
+    tabBadge.style.display = totalCount > 0 ? 'inline-block' : 'none';
+  }
+
+  const hdrBadge = document.getElementById('hdrFriendsPendingBadge');
+  if (hdrBadge) {
+    hdrBadge.textContent = String(totalCount);
+    hdrBadge.style.display = totalCount > 0 ? 'inline-flex' : 'none';
+  }
+
+  const landingBadge = document.getElementById('homeLandingNotifBadge');
+  if (landingBadge) {
+    landingBadge.textContent = String(totalCount);
+    landingBadge.style.display = totalCount > 0 ? 'inline-flex' : 'none';
+  }
+
+  let titleText = '';
+  let subText = '';
+  if (totalCount > 0) {
+    if (reqCount === 1 && unfCount === 0) {
+      const f = incomingReqs[0];
+      const senderLabel = getUserDisplayName(f.requester, f.requesterDisplayName);
+      titleText = `${senderLabel} size arkadaşlık isteği gönderdi`;
+      subText = 'Kabul etmek, reddetmek veya engellemek için tıklayın.';
+    } else if (reqCount === 0 && unfCount === 1) {
+      const n = unfriendNotices[0];
+      titleText = `${n.displayName} seni arkadaşlıktan çıkardı`;
+      subText = 'Sen de çıkarmak istiyor musun? Yanıtlamak için tıklayın.';
+    } else {
+      const parts = [];
+      if (reqCount > 0) parts.push(`${reqCount} arkadaşlık isteği`);
+      if (unfCount > 0) parts.push(`${unfCount} çıkarma bildirimi`);
+      titleText = `${totalCount} yeni arkadaşlık bildiriminiz var`;
+      subText = parts.join(' ve ') + ' bekliyor. İncelemek için tıklayın.';
+    }
+  }
+
+  const homeBanner = document.getElementById('homeFriendNotifBanner');
+  if (homeBanner) {
+    if (totalCount > 0) {
+      homeBanner.style.display = 'flex';
+      if (homeBanner.classList) {
+        if (unfCount > 0 && reqCount === 0) homeBanner.classList.add('has-unfriend');
+        else homeBanner.classList.remove('has-unfriend');
+      }
+      const ht = document.getElementById('homeFriendNotifTitle');
+      const hs = document.getElementById('homeFriendNotifSub');
+      if (ht) ht.textContent = titleText;
+      if (hs) hs.textContent = subText;
+    } else {
+      homeBanner.style.display = 'none';
+    }
+  }
+
+  const settingsBanner = document.getElementById('settingsNotifFriendBanner');
+  if (settingsBanner) {
+    if (totalCount > 0) {
+      settingsBanner.style.display = 'flex';
+      if (settingsBanner.classList) {
+        if (unfCount > 0 && reqCount === 0) settingsBanner.classList.add('has-unfriend');
+        else settingsBanner.classList.remove('has-unfriend');
+      }
+      const st = document.getElementById('settingsNotifFriendTitle');
+      const ss = document.getElementById('settingsNotifFriendSub');
+      if (st) st.textContent = (unfCount > 0 && reqCount === 0 ? '⚠️ ' : '📩 ') + titleText;
+      if (ss) ss.textContent = subText;
+    } else {
+      settingsBanner.style.display = 'none';
+    }
   }
 }
 
@@ -5055,23 +5151,53 @@ async function findUserByFriendId(rawCode) {
     try {
       const sb = await initSupabase();
       if (sb) {
+        const profMap = new Map();
+        try {
+          const profRes = await sb.from('mt_products').select('*').eq('username', SB_PROFILES_BUCKET);
+          if (!profRes.error && Array.isArray(profRes.data)) {
+            for (const pr of profRes.data) {
+              if (!pr || !pr.name) continue;
+              const pObj = parseProfileBucketRow(pr);
+              if (!pObj) continue;
+              if (!isLocalEnv() && pObj.isLocal) continue;
+              if (isLocalEnv() && !pObj.isLocal) continue;
+              profMap.set(pObj.username, pObj);
+              if (pObj.friendId === cleanCode) {
+                return {
+                  username: pObj.username,
+                  displayName: pObj.displayName || formatUserName(pObj.username),
+                  friendId: pObj.friendId,
+                  allowFriendRequests: pObj.allowFriendRequests !== false
+                };
+              }
+            }
+          }
+        } catch(e) {}
+
         let queryRes = await sb.from('mt_users').select('username, display_name, friend_id, allow_friend_requests');
         if (queryRes && queryRes.error) {
           queryRes = await sb.from('mt_users').select('username, friend_id, allow_friend_requests');
+        }
+        if (queryRes && queryRes.error) {
+          queryRes = await sb.from('mt_users').select('username');
         }
         const data = queryRes ? queryRes.data : null;
         if (Array.isArray(data)) {
           for (const row of data) {
             if (!row || !row.username) continue;
-            const uname = normalizeFriendUsername(row.username);
-            if (!isLocalEnv() && uname.startsWith('local_')) continue;
-            const code = String(row.friend_id || computeUserFriendId(uname)).toUpperCase();
+            const rawU = normalizeFriendUsername(row.username);
+            const rowIsLocal = rawU.startsWith('local_');
+            if (!isLocalEnv() && rowIsLocal) continue;
+            if (isLocalEnv() && !rowIsLocal) continue;
+            const uname = isLocalEnv() ? rawU.replace(/^local_/, '') : rawU;
+            const prof = profMap.get(uname);
+            const code = String((prof && prof.friendId) || row.friend_id || computeUserFriendId(uname)).toUpperCase();
             if (code === cleanCode) {
               return {
                 username: uname,
-                displayName: (row.display_name || '').trim() || formatUserName(uname),
+                displayName: (prof && prof.displayName) || (row.display_name || '').trim() || formatUserName(uname),
                 friendId: code,
-                allowFriendRequests: row.allow_friend_requests !== false
+                allowFriendRequests: prof ? (prof.allowFriendRequests !== false) : (row.allow_friend_requests !== false)
               };
             }
           }
@@ -10490,18 +10616,21 @@ async function sbPullUserData(username) {
     }
 
     if (!prodRes.error && Array.isArray(prodRes.data) && prodRes.data.length > 0) {
-      products = prodRes.data.map(d => ({
-        id: d.id,
-        name: d.name,
-        brand: d.brand || '',
-        weight: d.weight || '',
-        category: d.category,
-        price: Number(d.price),
-        market: d.market,
-        img: d.image_url
-      }));
-      normalizeProductsCaseInPlace();
-      safeStorageSet(getUserScopedKey(SK), products);
+      const cleanProds = prodRes.data.filter(d => d && !/^(fr_|blk_|prof:|ocr:)/.test(String(d.id || '')));
+      if (cleanProds.length > 0) {
+        products = cleanProds.map(d => ({
+          id: d.id,
+          name: d.name,
+          brand: d.brand || '',
+          weight: d.weight || '',
+          category: d.category,
+          price: Number(d.price),
+          market: d.market,
+          img: d.image_url
+        }));
+        normalizeProductsCaseInPlace();
+        safeStorageSet(getUserScopedKey(SK), products);
+      }
     }
 
     if (appRes.data) {
@@ -10516,7 +10645,7 @@ async function sbPullUserData(username) {
       }
     }
 
-    if (typeof sbSyncFriendships === 'function') await sbSyncFriendships();
+    if (typeof sbSyncFriendships === 'function') await sbSyncFriendships({ notifyNew: true });
     if (typeof sbPullFriendProducts === 'function') await sbPullFriendProducts();
 
     if (typeof renderFinDash === 'function' && currentFinTab === 'dash') renderFinDash();
@@ -10528,84 +10657,315 @@ async function sbPullUserData(username) {
   } catch(e) {}
 }
 
+const SB_FRIENDS_BUCKET = 'sys_friendships_v1';
+const SB_PROFILES_BUCKET = 'sys_user_profiles_v1';
+let _mtFriendshipsTableAvailable = null;
+const _seenFriendNotifIds = new Set();
+
+function isTableMissingError(err) {
+  if (!err) return false;
+  const code = String(err.code || '').toUpperCase();
+  const msg = String(err.message || '').toLowerCase();
+  return code === 'PGRST205' || code === '42P01' || msg.includes('could not find the table') || msg.includes('does not exist');
+}
+
+function stripDbLocalPrefix(val) {
+  const s = String(val || '').trim();
+  if (!s) return '';
+  return isLocalEnv() ? s.replace(/^local_/, '') : s.replace(/^local_/, '');
+}
+
+function parseProfileBucketRow(row) {
+  if (!row || !row.name) return null;
+  const rawName = String(row.name || '').trim().toLowerCase();
+  const rowIsLocal = rawName.startsWith('local_');
+  const cleanUser = rawName.replace(/^local_/, '');
+  let meta = {};
+  if (row.image_url && String(row.image_url).trim().startsWith('{')) {
+    try { meta = JSON.parse(row.image_url); } catch(e) { meta = {}; }
+  }
+  const fid = String(meta.friendId || row.market || computeUserFriendId(cleanUser)).trim().toUpperCase();
+  return {
+    username: cleanUser,
+    isLocal: rowIsLocal,
+    displayName: String(meta.displayName || '').trim(),
+    friendId: FRIEND_ID_REGEX.test(fid) ? fid : computeUserFriendId(cleanUser).toUpperCase(),
+    allowFriendRequests: meta.allowFriendRequests !== undefined ? (meta.allowFriendRequests !== false) : (row.category !== 'closed')
+  };
+}
+
+function parseFriendshipBucketRow(row) {
+  if (!row || !row.id) return null;
+  let meta = null;
+  if (row.image_url && String(row.image_url).trim().startsWith('{')) {
+    try { meta = JSON.parse(row.image_url); } catch(e) { meta = null; }
+  }
+  const rawReq = (meta && meta.requester) || row.name || '';
+  const rawRec = (meta && meta.recipient) || row.market || '';
+  if (!rawReq || !rawRec) return null;
+  const reqIsLocal = String(rawReq).toLowerCase().startsWith('local_');
+  if (isLocalEnv() && !reqIsLocal) return null;
+  if (!isLocalEnv() && reqIsLocal) return null;
+  const cleanReq = normalizeFriendUsername(stripDbLocalPrefix(rawReq));
+  const cleanRec = normalizeFriendUsername(stripDbLocalPrefix(rawRec));
+  const rawBlocker = meta && meta.blockedBy ? String(meta.blockedBy) : '';
+  const rawRemover = meta && meta.removedBy ? String(meta.removedBy) : '';
+  return {
+    id: String(row.id),
+    requester: cleanReq,
+    recipient: cleanRec,
+    requesterFriendId: (meta && meta.requesterFriendId) || getCurrentUserFriendId(cleanReq),
+    recipientFriendId: (meta && meta.recipientFriendId) || getCurrentUserFriendId(cleanRec),
+    requesterDisplayName: (meta && meta.requesterDisplayName) ? String(meta.requesterDisplayName).trim() : undefined,
+    recipientDisplayName: (meta && meta.recipientDisplayName) ? String(meta.recipientDisplayName).trim() : undefined,
+    status: (meta && meta.status) || row.category || 'pending',
+    blockedBy: rawBlocker ? normalizeFriendUsername(stripDbLocalPrefix(rawBlocker)) : undefined,
+    removedBy: rawRemover ? normalizeFriendUsername(stripDbLocalPrefix(rawRemover)) : undefined,
+    createdAt: (meta && meta.createdAt) || row.created_at || new Date().toISOString(),
+    updatedAt: (meta && meta.updatedAt) || row.created_at || new Date().toISOString(),
+    syncedToCloud: true
+  };
+}
+
 async function sbUpsertFriendship(record) {
   const sb = await initSupabase();
-  if (!sb || !record || !record.id) return;
-  const baseRow = {
-    id: String(record.id),
-    requester: getDbUsername(record.requester),
-    recipient: getDbUsername(record.recipient),
-    requester_friend_id: record.requesterFriendId || getCurrentUserFriendId(record.requester),
-    recipient_friend_id: record.recipientFriendId || getCurrentUserFriendId(record.recipient),
-    status: record.status || 'pending',
-    created_at: record.createdAt || new Date().toISOString(),
-    updated_at: record.updatedAt || new Date().toISOString()
-  };
-  const extendedRow = Object.assign({}, baseRow, {
-    blocked_by: record.blockedBy ? getDbUsername(record.blockedBy) : null,
-    removed_by: record.removedBy ? getDbUsername(record.removedBy) : null,
-    requester_display_name: record.requesterDisplayName || getUserDisplayName(record.requester),
-    recipient_display_name: record.recipientDisplayName || getUserDisplayName(record.recipient)
-  });
-  try {
-    const res = await sb.from('mt_friendships').upsert(extendedRow);
-    if (res && res.error) {
-      await sb.from('mt_friendships').upsert(baseRow);
-    }
-  } catch(e) {}
+  if (!sb || !record || !record.id) return false;
+  const dbReq = getDbUsername(record.requester);
+  const dbRec = getDbUsername(record.recipient);
+  const reqFid = record.requesterFriendId || getCurrentUserFriendId(record.requester);
+  const recFid = record.recipientFriendId || getCurrentUserFriendId(record.recipient);
+  const reqDisp = record.requesterDisplayName || getUserDisplayName(record.requester);
+  const recDisp = record.recipientDisplayName || getUserDisplayName(record.recipient);
+  const nowIso = new Date().toISOString();
+
+  let savedToNativeTable = false;
+  if (_mtFriendshipsTableAvailable !== false) {
+    const baseRow = {
+      id: String(record.id),
+      requester: dbReq,
+      recipient: dbRec,
+      requester_friend_id: reqFid,
+      recipient_friend_id: recFid,
+      status: record.status || 'pending',
+      created_at: record.createdAt || nowIso,
+      updated_at: record.updatedAt || nowIso
+    };
+    const extendedRow = Object.assign({}, baseRow, {
+      blocked_by: record.blockedBy ? getDbUsername(record.blockedBy) : null,
+      removed_by: record.removedBy ? getDbUsername(record.removedBy) : null,
+      requester_display_name: reqDisp,
+      recipient_display_name: recDisp
+    });
+    try {
+      const res = await sb.from('mt_friendships').upsert(extendedRow);
+      if (!res || !res.error) {
+        _mtFriendshipsTableAvailable = true;
+        savedToNativeTable = true;
+      } else if (isTableMissingError(res.error)) {
+        _mtFriendshipsTableAvailable = false;
+      } else {
+        const res2 = await sb.from('mt_friendships').upsert(baseRow);
+        if (!res2 || !res2.error) {
+          _mtFriendshipsTableAvailable = true;
+          savedToNativeTable = true;
+        }
+      }
+    } catch(e) {}
+  }
+
+  let savedToFallbackBucket = false;
+  if (!savedToNativeTable) {
+    try {
+      const payload = {
+        id: String(record.id),
+        requester: dbReq,
+        recipient: dbRec,
+        requesterFriendId: reqFid,
+        recipientFriendId: recFid,
+        requesterDisplayName: reqDisp,
+        recipientDisplayName: recDisp,
+        status: record.status || 'pending',
+        blockedBy: record.blockedBy ? getDbUsername(record.blockedBy) : undefined,
+        removedBy: record.removedBy ? getDbUsername(record.removedBy) : undefined,
+        createdAt: record.createdAt || nowIso,
+        updatedAt: record.updatedAt || nowIso
+      };
+      const fbRes = await sb.from('mt_products').upsert([{
+        id: String(record.id),
+        username: SB_FRIENDS_BUCKET,
+        name: dbReq,
+        market: dbRec,
+        category: record.status || 'pending',
+        price: 0,
+        image_url: JSON.stringify(payload)
+      }], { onConflict: 'id' });
+      if (!fbRes || !fbRes.error) {
+        savedToFallbackBucket = true;
+      }
+    } catch(e) {}
+  }
+
+  if (savedToNativeTable || savedToFallbackBucket) {
+    record.syncedToCloud = true;
+    saveFriendships();
+    return true;
+  }
+  return false;
 }
 
 async function sbDeleteFriendshipRemote(id) {
   const sb = await initSupabase();
   if (!sb || !id) return;
+  if (_mtFriendshipsTableAvailable !== false) {
+    try {
+      const res = await sb.from('mt_friendships').delete().eq('id', String(id));
+      if (res && res.error && isTableMissingError(res.error)) {
+        _mtFriendshipsTableAvailable = false;
+      }
+    } catch(e) {}
+  }
   try {
-    await sb.from('mt_friendships').delete().eq('id', String(id));
+    await sb.from('mt_products').delete().eq('id', String(id)).eq('username', SB_FRIENDS_BUCKET);
   } catch(e) {}
 }
 
-async function sbSyncFriendships() {
+function notifyNewFriendEvents(prevRecords) {
+  const prevIncomingIds = new Set((prevRecords || []).filter(f => f && f.status === 'pending').map(f => String(f.id)));
+  const prevUnfriendIds = new Set((prevRecords || []).filter(f => f && f.status === 'unfriend_pending').map(f => String(f.id)));
+
+  const curIncoming = getIncomingFriendRequests();
+  const curUnfriends = getIncomingUnfriendNotices();
+
+  curIncoming.forEach(f => {
+    const key = 'req:' + String(f.id);
+    if (!_seenFriendNotifIds.has(key) && !prevIncomingIds.has(String(f.id))) {
+      _seenFriendNotifIds.add(key);
+      const senderLabel = getUserDisplayName(f.requester, f.requesterDisplayName);
+      toast(`📩 ${senderLabel} size arkadaşlık isteği gönderdi! Kullanıcı İşlemleri > Arkadaşlar'dan inceleyebilirsiniz.`, 'ok');
+    } else {
+      _seenFriendNotifIds.add(key);
+    }
+  });
+
+  curUnfriends.forEach(n => {
+    const key = 'unf:' + String(n.friendshipId);
+    if (!_seenFriendNotifIds.has(key) && !prevUnfriendIds.has(String(n.friendshipId))) {
+      _seenFriendNotifIds.add(key);
+      toast(`⚠️ ${n.displayName} seni arkadaşlıktan çıkardı. Kullanıcı İşlemleri > Arkadaşlar'dan yanıtlayabilirsiniz.`, 'info');
+    } else {
+      _seenFriendNotifIds.add(key);
+    }
+  });
+}
+
+async function sbSyncFriendships(opts) {
   const sb = await initSupabase();
   const active = localStorage.getItem(AUTH_KEY);
   if (!sb || !active) return;
   const dbUser = getDbUsername(active);
+  const meNorm = normalizeFriendUsername(active);
   try {
-    const [reqRes, recRes] = await Promise.all([
-      sb.from('mt_friendships').select('*').eq('requester', dbUser),
-      sb.from('mt_friendships').select('*').eq('recipient', dbUser)
+    const remoteRecords = [];
+    let fetchedSuccessfully = false;
+
+    if (_mtFriendshipsTableAvailable !== false) {
+      const [reqRes, recRes] = await Promise.all([
+        sb.from('mt_friendships').select('*').eq('requester', dbUser),
+        sb.from('mt_friendships').select('*').eq('recipient', dbUser)
+      ]);
+      if (reqRes.error && isTableMissingError(reqRes.error)) {
+        _mtFriendshipsTableAvailable = false;
+      } else if (!reqRes.error || !recRes.error) {
+        _mtFriendshipsTableAvailable = true;
+        fetchedSuccessfully = true;
+        [...(reqRes.data || []), ...(recRes.data || [])].forEach(r => {
+          if (!r || !r.id) return;
+          const cleanReq = stripDbLocalPrefix(r.requester);
+          const cleanRec = stripDbLocalPrefix(r.recipient);
+          const cleanBlocker = r.blocked_by ? stripDbLocalPrefix(r.blocked_by) : '';
+          const cleanRemover = r.removed_by ? stripDbLocalPrefix(r.removed_by) : '';
+          remoteRecords.push({
+            id: String(r.id),
+            requester: normalizeFriendUsername(cleanReq),
+            recipient: normalizeFriendUsername(cleanRec),
+            requesterFriendId: r.requester_friend_id || getCurrentUserFriendId(cleanReq),
+            recipientFriendId: r.recipient_friend_id || getCurrentUserFriendId(cleanRec),
+            requesterDisplayName: (r.requester_display_name || '').trim() || undefined,
+            recipientDisplayName: (r.recipient_display_name || '').trim() || undefined,
+            status: r.status || 'pending',
+            blockedBy: cleanBlocker ? normalizeFriendUsername(cleanBlocker) : undefined,
+            removedBy: cleanRemover ? normalizeFriendUsername(cleanRemover) : undefined,
+            createdAt: r.created_at || new Date().toISOString(),
+            updatedAt: r.updated_at || new Date().toISOString(),
+            syncedToCloud: true
+          });
+        });
+      }
+    }
+
+    const [fbReqRes, fbRecRes] = await Promise.all([
+      sb.from('mt_products').select('*').eq('username', SB_FRIENDS_BUCKET).eq('name', dbUser),
+      sb.from('mt_products').select('*').eq('username', SB_FRIENDS_BUCKET).eq('market', dbUser)
     ]);
-    if (reqRes.error && recRes.error) return;
-    const remoteRows = [...(reqRes.data || []), ...(recRes.data || [])];
-    const map = new Map();
-    loadFriendships();
-    (friendshipsData || []).forEach(f => { if (f && f.id) map.set(String(f.id), f); });
-    remoteRows.forEach(r => {
-      if (!r || !r.id) return;
-      const cleanReq = isLocalEnv() ? r.requester : String(r.requester || '').replace(/^local_/, '');
-      const cleanRec = isLocalEnv() ? r.recipient : String(r.recipient || '').replace(/^local_/, '');
-      const cleanBlocker = r.blocked_by
-        ? (isLocalEnv() ? r.blocked_by : String(r.blocked_by).replace(/^local_/, ''))
-        : '';
-      const cleanRemover = r.removed_by
-        ? (isLocalEnv() ? r.removed_by : String(r.removed_by).replace(/^local_/, ''))
-        : '';
-      map.set(String(r.id), {
-        id: String(r.id),
-        requester: normalizeFriendUsername(cleanReq),
-        recipient: normalizeFriendUsername(cleanRec),
-        requesterFriendId: r.requester_friend_id || getCurrentUserFriendId(cleanReq),
-        recipientFriendId: r.recipient_friend_id || getCurrentUserFriendId(cleanRec),
-        requesterDisplayName: (r.requester_display_name || '').trim() || undefined,
-        recipientDisplayName: (r.recipient_display_name || '').trim() || undefined,
-        status: r.status || 'pending',
-        blockedBy: cleanBlocker ? normalizeFriendUsername(cleanBlocker) : undefined,
-        removedBy: cleanRemover ? normalizeFriendUsername(cleanRemover) : undefined,
-        createdAt: r.created_at || new Date().toISOString(),
-        updatedAt: r.updated_at || new Date().toISOString()
+    if (!fbReqRes.error || !fbRecRes.error) {
+      fetchedSuccessfully = true;
+      [...(fbReqRes.data || []), ...(fbRecRes.data || [])].forEach(row => {
+        const parsed = parseFriendshipBucketRow(row);
+        if (parsed) remoteRecords.push(parsed);
       });
+    }
+
+    if (!fetchedSuccessfully) return;
+
+    loadFriendships();
+    const prevRecords = (friendshipsData || []).slice();
+    const remoteMap = new Map();
+    remoteRecords.forEach(r => {
+      const prev = remoteMap.get(r.id);
+      if (!prev || String(r.updatedAt || '') >= String(prev.updatedAt || '')) {
+        remoteMap.set(r.id, r);
+      }
     });
+
+    const map = new Map();
+    (friendshipsData || []).forEach(f => {
+      if (!f || !f.id) return;
+      const id = String(f.id);
+      const involvesMe = normalizeFriendUsername(f.requester) === meNorm || normalizeFriendUsername(f.recipient) === meNorm;
+      if (involvesMe && f.syncedToCloud && !remoteMap.has(id)) {
+        return;
+      }
+      map.set(id, f);
+    });
+
+    remoteMap.forEach((r, id) => {
+      const existing = map.get(id);
+      if (existing && !existing.syncedToCloud && String(existing.updatedAt || '') > String(r.updatedAt || '')) {
+        return;
+      }
+      map.set(id, r);
+    });
+
     friendshipsData = Array.from(map.values());
     pruneExpiredFriendRequests();
     saveFriendships();
+
+    const unsyncedMine = friendshipsData.filter(f => {
+      if (!f || f.syncedToCloud) return false;
+      return normalizeFriendUsername(f.requester) === meNorm || normalizeFriendUsername(f.recipient) === meNorm;
+    });
+    for (const uRec of unsyncedMine) {
+      await sbUpsertFriendship(uRec);
+    }
+
+    if (opts && opts.notifyNew) {
+      notifyNewFriendEvents(prevRecords);
+    }
+
+    const settingsOv = document.getElementById('userSettingsOv');
+    if (settingsOv && settingsOv.classList && settingsOv.classList.contains('open')) {
+      renderFriendsSettingsUI();
+    }
   } catch(e) {}
 }
 
@@ -10621,7 +10981,7 @@ async function sbPullFriendProducts() {
     const mergedMap = new Map();
     friendProducts.forEach(p => mergedMap.set(String(p.id), p));
     data.forEach(d => {
-      if (!d || !d.name) return;
+      if (!d || !d.name || /^(fr_|blk_|prof:|ocr:)/.test(String(d.id || ''))) return;
       const cleanOwner = isLocalEnv()
         ? normalizeFriendUsername(d.username)
         : normalizeFriendUsername(String(d.username || '').replace(/^local_/, ''));
@@ -10763,13 +11123,46 @@ async function sbSyncUserToCloud(user) {
       await sb.from('mt_users').upsert([baseRow], { onConflict: 'username' });
     }
   } catch(e) {}
+  try {
+    const fid = String(user.friendId || computeUserFriendId(user.username)).toUpperCase();
+    const profPayload = {
+      username: dbUser,
+      displayName: (user.displayName || '').trim(),
+      friendId: fid,
+      allowFriendRequests: user.allowFriendRequests !== false,
+      updatedAt: new Date().toISOString()
+    };
+    await sb.from('mt_products').upsert([{
+      id: 'prof:' + dbUser,
+      username: SB_PROFILES_BUCKET,
+      name: dbUser,
+      market: fid,
+      category: user.allowFriendRequests === false ? 'closed' : 'open',
+      price: 0,
+      image_url: JSON.stringify(profPayload)
+    }], { onConflict: 'id' });
+  } catch(e) {}
 }
 
 async function sbFetchUsersFromCloud() {
   const sb = await initSupabase();
   if (!sb) return null;
   try {
-    const { data, error } = await sb.from('mt_users').select('*');
+    const [{ data, error }, profRes] = await Promise.all([
+      sb.from('mt_users').select('*'),
+      sb.from('mt_products').select('*').eq('username', SB_PROFILES_BUCKET)
+    ]);
+    const profMap = new Map();
+    if (profRes && !profRes.error && Array.isArray(profRes.data)) {
+      profRes.data.forEach(pr => {
+        const pObj = parseProfileBucketRow(pr);
+        if (!pObj) return;
+        const isLoc = isLocalEnv();
+        if (isLoc ? pObj.isLocal : !pObj.isLocal) {
+          profMap.set(pObj.username, pObj);
+        }
+      });
+    }
     if (!error && Array.isArray(data)) {
       const isLoc = isLocalEnv();
       const filtered = data.filter(u => {
@@ -10779,6 +11172,8 @@ async function sbFetchUsersFromCloud() {
       return filtered.map(u => {
         const emailVerified = Boolean(u.is_email_verified || u.email_verified);
         const emailEnabled = Boolean(u.email_notification_enabled);
+        const cleanU = normalizeFriendUsername(stripDbLocalPrefix(u.username));
+        const prof = profMap.get(cleanU);
         return {
           username: u.username,
           pinHash: u.pin_hash,
@@ -10793,9 +11188,9 @@ async function sbFetchUsersFromCloud() {
           isEmailVerified: emailVerified,
           emailNotifications: emailEnabled,
           emailNotificationEnabled: emailEnabled,
-          displayName: (u.display_name || '').trim(),
-          friendId: u.friend_id || computeUserFriendId(u.username),
-          allowFriendRequests: u.allow_friend_requests !== false,
+          displayName: (prof && prof.displayName) || (u.display_name || '').trim(),
+          friendId: (prof && prof.friendId) || u.friend_id || computeUserFriendId(u.username),
+          allowFriendRequests: prof ? (prof.allowFriendRequests !== false) : (u.allow_friend_requests !== false),
           createdAt: u.created_at ? new Date(u.created_at).getTime() : Date.now()
         };
       });
@@ -11099,10 +11494,28 @@ async function sbInitialSync() {
             existing.createdAt = cu.createdAt;
             changed = true;
           }
+          if (cu.displayName && existing.displayName !== cu.displayName) {
+            existing.displayName = cu.displayName;
+            changed = true;
+          }
+          if (cu.friendId && existing.friendId !== cu.friendId) {
+            existing.friendId = cu.friendId;
+            changed = true;
+          }
+          if (cu.allowFriendRequests !== undefined && existing.allowFriendRequests !== cu.allowFriendRequests) {
+            existing.allowFriendRequests = cu.allowFriendRequests;
+            changed = true;
+          }
         }
       });
       if (changed) {
         saveUsers();
+        const activeU = localStorage.getItem(AUTH_KEY);
+        if (activeU) {
+          const curU = usersList.find(x => x.username.toLowerCase() === activeU.toLowerCase());
+          if (curU && typeof refreshUserProfileLabels === 'function') refreshUserProfileLabels(curU);
+          if (typeof updateFriendPendingBadges === 'function') updateFriendPendingBadges();
+        }
       }
     }
   } catch(e) {}
@@ -11230,11 +11643,29 @@ async function sbSyncGlobalOcrBrain() {
 try {
   if (typeof window !== 'undefined') {
     setInterval(() => {
-      if (typeof sbSendSessionHeartbeat === 'function') {
-        const active = localStorage.getItem(AUTH_KEY);
-        if (active) sbSendSessionHeartbeat();
-      }
+      const active = localStorage.getItem(AUTH_KEY);
+      if (!active) return;
+      if (typeof sbSendSessionHeartbeat === 'function') sbSendSessionHeartbeat();
     }, 45000);
+    setInterval(() => {
+      const active = localStorage.getItem(AUTH_KEY);
+      if (!active) return;
+      if (typeof sbSyncFriendships === 'function') sbSyncFriendships({ notifyNew: true });
+    }, 20000);
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && localStorage.getItem(AUTH_KEY)) {
+          if (typeof sbSyncFriendships === 'function') sbSyncFriendships({ notifyNew: true });
+        }
+      });
+    }
+    if (typeof window.addEventListener === 'function') {
+      window.addEventListener('focus', () => {
+        if (localStorage.getItem(AUTH_KEY) && typeof sbSyncFriendships === 'function') {
+          sbSyncFriendships({ notifyNew: true });
+        }
+      });
+    }
   }
 } catch(e) {}
 

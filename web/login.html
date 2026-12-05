@@ -575,6 +575,24 @@
         const res = await sb.from('mt_users').upsert([extendedRow], { onConflict: 'username' });
         if (res && res.error) await sb.from('mt_users').upsert([baseRow], { onConflict: 'username' });
       } catch (e) {}
+      try {
+        const fid = String(user.friendId || computeUserFriendId(user.username)).toUpperCase();
+        await sb.from('mt_products').upsert([{
+          id: 'prof:' + dbUser,
+          username: 'sys_user_profiles_v1',
+          name: dbUser,
+          market: fid,
+          category: user.allowFriendRequests === false ? 'closed' : 'open',
+          price: 0,
+          image_url: JSON.stringify({
+            username: dbUser,
+            displayName: (user.displayName || '').trim(),
+            friendId: fid,
+            allowFriendRequests: user.allowFriendRequests !== false,
+            updatedAt: new Date().toISOString()
+          })
+        }], { onConflict: 'id' });
+      } catch (e) {}
     }
 
     async function sbRecordAuditLog(username, status, message) {
