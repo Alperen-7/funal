@@ -1697,6 +1697,11 @@ function checkPageReloadLogout() {
   if (window._reloadChecked) return false;
   window._reloadChecked = true;
   try {
+    if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('mt_just_logged_in') === '1') {
+      sessionStorage.removeItem('mt_just_logged_in');
+      sessionStorage.removeItem('mt_page_refresh_flag');
+      return false;
+    }
     let isReload = false;
     if (typeof window !== 'undefined' && window.performance) {
       const nav = performance.getEntriesByType && performance.getEntriesByType('navigation');
@@ -1739,6 +1744,7 @@ function checkPageReloadLogout() {
 try {
   if (typeof window !== 'undefined') {
     window.addEventListener('beforeunload', () => {
+      if (window._navigatingToLogin) return;
       try { sessionStorage.setItem('mt_page_refresh_flag', '1'); } catch(e) {}
     });
   }
@@ -1764,6 +1770,7 @@ function checkInactivityTimeout() {
     try { if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem('mt_admin_backup_prompted'); } catch(e) {}
     closeAdminBackupPrompt();
     clearAllAuthInputs();
+    if (redirectToLoginPage('⏳ 5 dakika boyunca işlem yapmadığınız için oturumunuz güvenlik nedeniyle sonlandırıldı.', 'err')) return true;
     checkAuth();
     showAuthView('login');
     toast('⏳ 5 dakika boyunca işlem yapmadığınız için oturumunuz güvenlik nedeniyle sonlandırıldı.', 'err');
@@ -1971,8 +1978,28 @@ function updateWelcomeGreeting(name) {
   }
 }
 
+function redirectToLoginPage(noticeMsg, noticeType) {
+  try {
+    if (noticeMsg && typeof sessionStorage !== 'undefined') {
+      sessionStorage.setItem('mt_auth_notice', noticeMsg);
+      sessionStorage.setItem('mt_auth_notice_type', noticeType || 'info');
+    }
+  } catch(e) {}
+  if (typeof window !== 'undefined' && window.location && typeof window.location.replace === 'function') {
+    const proto = String(window.location.protocol || '').toLowerCase();
+    const href = String(window.location.href || '');
+    if ((proto === 'http:' || proto === 'https:' || proto === 'file:') && !href.includes('login.html')) {
+      window._navigatingToLogin = true;
+      window.location.replace('./login.html');
+      return true;
+    }
+  }
+  return false;
+}
+
 function checkAuth() {
   if (checkPageReloadLogout()) {
+    if (redirectToLoginPage('Sayfa yenilendiği için oturumunuz güvenlik amacıyla sonlandırıldı.', 'info')) return;
     showAuthView('login');
     if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('mt_show_reload_logout_msg') === '1') {
       sessionStorage.removeItem('mt_show_reload_logout_msg');
@@ -2004,6 +2031,7 @@ function checkAuth() {
       }
       clearAllAuthInputs();
       recordLoginLog(activeUser, 'failed', '⚠️ Geçersiz/Yetkisiz oturum denemesi engellendi (Session Signature Mismatch)');
+      if (redirectToLoginPage('Geçersiz veya yetkisiz oturum! Güvenlik nedeniyle oturum sonlandırıldı.', 'err')) return;
       if (authScreen) authScreen.classList.remove('hidden');
       if (badge) badge.style.display = 'none';
       updateWelcomeGreeting('Kullanıcı');
@@ -2013,6 +2041,15 @@ function checkAuth() {
     }
 
     if (authScreen) authScreen.classList.add('hidden');
+    try {
+      if (typeof sessionStorage !== 'undefined') {
+        const welcomeToast = sessionStorage.getItem('mt_welcome_toast');
+        if (welcomeToast) {
+          sessionStorage.removeItem('mt_welcome_toast');
+          setTimeout(() => { toast(welcomeToast, 'ok'); }, 180);
+        }
+      }
+    } catch(e) {}
 
     if (activeUser.toLowerCase() === 'admin') {
       document.querySelectorAll('.sec-page').forEach(s => s.classList.remove('active'));
@@ -2065,6 +2102,7 @@ function checkAuth() {
       initNativePushOnLaunch();
     }
   } else {
+    if (redirectToLoginPage()) return;
     if (authScreen) authScreen.classList.remove('hidden');
     if (badge) badge.style.display = 'none';
     updateWelcomeGreeting('Kullanıcı');
@@ -2839,7 +2877,8 @@ function handleLogout() {
   const homeSec = document.getElementById('sec-home');
   if (homeSec) homeSec.classList.add('active');
   closeAdminBackupPrompt();
-  clearAllAuthInputs(); 
+  clearAllAuthInputs();
+  if (redirectToLoginPage('Oturumunuz güvenli bir şekilde kapatıldı.', 'ok')) return;
   checkAuth();
   showAuthView('login');
   toast('Oturum kapatıldı.', 'ok');

@@ -12,6 +12,8 @@ const OUT_DIR = TARGET_DIRS[0];
 // .env, secrets/, *.py, *.sql, test dosyalari gibi seyler asla mobil pakete girmesin.
 const WEB_FILES = [
   'index.html',
+  'login.html',
+  'login.css',
   'style.css',
   'config.js',
   'bist_stocks.js',

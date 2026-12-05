@@ -1,0 +1,1152 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#080b12" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>MyTakip – Giriş Yap</title>
+  <meta name="description" content="MyTakip hesabınıza güvenli şekilde giriş yapın veya yeni hesap oluşturun." />
+  <script src="config.js"></script>
+  <script src="runtime-config.js"></script>
+  <script src="mobile.js"></script>
+  <link rel="stylesheet" href="login.css" />
+</head>
+<body>
+  <main class="login-shell">
+    <div class="brand-bar">
+      <span class="brand-ico">🛒</span>
+      <span class="brand-name">My<span>Takip</span></span>
+    </div>
+
+    <section class="auth-card" aria-label="Kullanıcı Girişi">
+      <div class="notice-banner" id="noticeBanner" role="status">
+        <span id="noticeIcon">ℹ️</span>
+        <span id="noticeText"></span>
+      </div>
+
+      <div class="auth-tabs" id="authTabsRow">
+        <button type="button" class="auth-tab-btn active" id="tabBtnLogin" onclick="showAuthView('login')">Giriş Yap</button>
+        <button type="button" class="auth-tab-btn" id="tabBtnRegister" onclick="showAuthView('register')">Yeni Kayıt</button>
+      </div>
+
+      <div id="authViewLogin" class="auth-view active">
+        <div class="auth-head">
+          <div class="auth-ico">🔐</div>
+          <h1>Hesaba Giriş</h1>
+          <p>Kullanıcı adınız ve 6 haneli sayısal PIN kodunuzla devam edin</p>
+        </div>
+
+        <form class="auth-form" id="loginForm" onsubmit="handleLogin(event)" novalidate autocomplete="off">
+          <div class="fg">
+            <label for="authUsername">Kullanıcı Adı</label>
+            <div class="input-box">
+              <span class="input-ico">👤</span>
+              <input type="text" id="authUsername" placeholder="kullanıcı_adı" autocapitalize="none" autocorrect="off" spellcheck="false" required autocomplete="username" />
+            </div>
+          </div>
+
+          <div class="fg">
+            <label for="authPin">6 Haneli Sayısal Şifre (PIN)</label>
+            <div class="input-box">
+              <span class="input-ico">🔢</span>
+              <input type="password" id="authPin" class="pin-input" inputmode="numeric" placeholder="••••••" maxlength="6" pattern="[0-9]*" oninput="handlePinAutoSubmit(this)" required autocomplete="current-password" />
+              <button type="button" class="pin-toggle" onclick="togglePinVisibility('authPin', this)" aria-label="PIN göster/gizle">👁️</button>
+            </div>
+          </div>
+
+          <div class="auth-error" id="authError" role="alert">
+            <span>⚠️</span>
+            <span id="authErrorMsg">Kullanıcı adı veya şifre hatalı!</span>
+          </div>
+
+          <button type="submit" class="btn-submit" id="loginSubmitBtn">Giriş Yap →</button>
+
+          <div class="auth-links">
+            <button type="button" class="auth-link" onclick="showAuthView('forgot')">Şifremi Unuttum?</button>
+            <button type="button" class="auth-link" onclick="showAuthView('register')">Hesap Oluştur →</button>
+          </div>
+        </form>
+      </div>
+
+      <div id="authViewRegister" class="auth-view">
+        <div class="auth-head">
+          <div class="auth-ico reg">✨</div>
+          <h1>Yeni Kullanıcı Oluştur</h1>
+          <p>Benzersiz bir kullanıcı adı ve 6 haneli PIN belirleyin</p>
+        </div>
+
+        <form class="auth-form" id="registerForm" onsubmit="handleRegister(event)" novalidate autocomplete="off">
+          <div class="fg">
+            <label for="regUsername">Kullanıcı Adı (Benzersiz) *</label>
+            <div class="input-box">
+              <span class="input-ico">👤</span>
+              <input type="text" id="regUsername" placeholder="Örn: ahmet, mehmet12" autocapitalize="none" autocorrect="off" spellcheck="false" oninput="checkUsernameLive(this.value)" required />
+            </div>
+            <div class="live-check" id="regUserCheck"></div>
+          </div>
+
+          <div class="fg">
+            <label for="regPin">6 Haneli Sayısal Şifre (PIN) *</label>
+            <div class="input-box">
+              <span class="input-ico">🔢</span>
+              <input type="password" id="regPin" class="pin-input" inputmode="numeric" placeholder="••••••" maxlength="6" pattern="[0-9]*" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,6)" required />
+              <button type="button" class="pin-toggle" onclick="togglePinVisibility('regPin', this)" aria-label="PIN göster/gizle">👁️</button>
+            </div>
+          </div>
+
+          <div class="rec-key-card">
+            <label for="regGeneratedKey" style="font-size:11.5px;font-weight:700;color:var(--txt);">🔐 16 Haneli Kurtarma Anahtarınız</label>
+            <div class="rec-key-row">
+              <input type="text" id="regGeneratedKey" class="rec-key-input" readonly onclick="copyRecoveryKey()" />
+              <button type="button" class="btn-copy" onclick="copyRecoveryKey()">📋 Kopyala</button>
+            </div>
+            <div class="rec-key-hint">⚠️ <strong>Bu anahtarı mutlaka güvenli bir yere not edin.</strong> Şifrenizi unutursanız hesabınızı bu anahtar veya güvenlik sorunuzla kurtarabilirsiniz.</div>
+          </div>
+
+          <div class="fg">
+            <label for="regSecQ">Güvenlik Sorusu *</label>
+            <select id="regSecQ" class="plain-select" required>
+              <option value="En sevdiğin renk?">En sevdiğin renk?</option>
+              <option value="İlk evcil hayvanının adı?">İlk evcil hayvanının adı?</option>
+              <option value="Doğduğun şehir?">Doğduğun şehir?</option>
+              <option value="İlk arabanın markası?">İlk arabanın markası?</option>
+            </select>
+          </div>
+
+          <div class="fg">
+            <label for="regSecA">Güvenlik Sorusu Cevabı *</label>
+            <input type="text" id="regSecA" class="plain-input" placeholder="Cevabınızı girin" required autocomplete="off" />
+          </div>
+
+          <div class="auth-error" id="regError" role="alert">
+            <span>⚠️</span>
+            <span id="regErrorMsg">Hata!</span>
+          </div>
+
+          <button type="submit" class="btn-submit ok-grad" id="regSubmitBtn">Kayıt Ol ve Başla →</button>
+
+          <div class="auth-links center">
+            <button type="button" class="auth-link" onclick="showAuthView('login')">← Zaten hesabım var, Giriş Yap</button>
+          </div>
+        </form>
+      </div>
+
+      <div id="authViewForgot" class="auth-view">
+        <div class="auth-head">
+          <div class="auth-ico forgot">🔑</div>
+          <h1>Şifremi Unuttum</h1>
+          <p>Güvenlik cevabınız veya 16 haneli kurtarma anahtarınızla yeni 6 haneli PIN belirleyin</p>
+        </div>
+
+        <form class="auth-form" id="forgotForm" onsubmit="handleForgot(event)" novalidate autocomplete="off">
+          <div class="fg">
+            <label for="forgotUser">Kullanıcı Adınız *</label>
+            <div class="input-box">
+              <span class="input-ico">👤</span>
+              <input type="text" id="forgotUser" placeholder="Kullanıcı adınızı girin" autocapitalize="none" autocorrect="off" onblur="loadForgotSecQ()" required />
+            </div>
+          </div>
+
+          <div class="forgot-block" id="forgotQWrap">
+            <div class="fg">
+              <label for="forgotA" id="forgotQLbl">1. Seçenek: Güvenlik Sorunuzun Cevabı</label>
+              <input type="text" id="forgotA" class="plain-input" placeholder="Güvenlik sorusu cevabınızı girin" autocomplete="off" />
+            </div>
+            <div class="divider-or">— VEYA —</div>
+            <div class="fg">
+              <label for="forgotRecKey">2. Seçenek: 16 Haneli Kurtarma Anahtarınız</label>
+              <input type="text" id="forgotRecKey" class="plain-input" placeholder="Örn: C82A-4D1F-9E03-4B85" style="font-family:monospace;letter-spacing:1.2px;text-transform:uppercase;" autocomplete="off" />
+            </div>
+          </div>
+
+          <div class="forgot-block" id="forgotNewPinWrap">
+            <div class="fg">
+              <label for="forgotNewPin">Yeni 6 Haneli Sayısal Şifreniz (PIN) *</label>
+              <div class="input-box">
+                <span class="input-ico">🔢</span>
+                <input type="password" id="forgotNewPin" class="pin-input" inputmode="numeric" placeholder="••••••" maxlength="6" pattern="[0-9]*" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,6)" />
+                <button type="button" class="pin-toggle" onclick="togglePinVisibility('forgotNewPin', this)" aria-label="PIN göster/gizle">👁️</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="auth-error" id="forgotError" role="alert">
+            <span>⚠️</span>
+            <span id="forgotErrorMsg">Hata!</span>
+          </div>
+
+          <button type="submit" class="btn-submit amber-grad" id="forgotSubmitBtn">Güvenlik Sorusunu Getir →</button>
+
+          <div class="auth-links center">
+            <button type="button" class="auth-link" onclick="showAuthView('login')">← Giriş Ekranına Dön</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <div class="login-footer">🔒 Verileriniz cihazınızda ve şifreli oturum anahtarıyla korunur.</div>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    function _vlt(b, s) {
+      try {
+        const d = typeof atob === 'function' ? atob(b) : Buffer.from(b, 'base64').toString('binary');
+        let o = '';
+        for (let i = 0; i < d.length; i++) o += String.fromCharCode(d.charCodeAt(i) ^ s.charCodeAt(i % s.length));
+        return o;
+      } catch (e) { return ''; }
+    }
+
+    const USERS_KEY = (typeof APP_CONFIG !== 'undefined' && APP_CONFIG.STORAGE_USERS) ? APP_CONFIG.STORAGE_USERS : 'mt_users_v2';
+    const AUTH_KEY = (typeof APP_CONFIG !== 'undefined' && APP_CONFIG.STORAGE_AUTH) ? APP_CONFIG.STORAGE_AUTH : 'mytakip_auth_v2';
+    const SESSION_KEY = 'mytakip_session_v2';
+    const LAST_ACTIVITY_KEY = 'mt_last_activity_v1';
+    const LOGS_KEY = 'mt_login_logs_v1';
+    const AUTH_SECRET_SALT = _vlt('AAAAAAAAAAAFBBYzJz4nESZtAgIEaWxa', 'MyTakip_Vault_Key_2026');
+
+    let usersList = [];
+    let isLoginInFlight = false;
+    let forgotAttempts = 0;
+    let forgotLockedUntil = 0;
+    let sbClient = null;
+    let sbInitPromise = null;
+    let toastTimer = null;
+
+    function uid() {
+      return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    }
+
+    function toast(msg, type = '') {
+      const el = document.getElementById('toast');
+      if (!el) return;
+      el.textContent = msg;
+      el.className = 'toast show' + (type ? ' ' + type : '');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { el.className = 'toast'; toastTimer = null; }, type === 'err' ? 6000 : 3400);
+    }
+
+    function showNotice(msg, type = 'info') {
+      const box = document.getElementById('noticeBanner');
+      const txt = document.getElementById('noticeText');
+      const ico = document.getElementById('noticeIcon');
+      if (!box || !txt) return;
+      if (!msg) {
+        box.className = 'notice-banner';
+        return;
+      }
+      txt.textContent = msg;
+      if (ico) ico.textContent = type === 'ok' ? '✓' : (type === 'err' ? '⚠️' : 'ℹ️');
+      box.className = 'notice-banner show ' + type;
+    }
+
+    function describeStorageError(err) {
+      const name = (err && err.name) ? String(err.name) : '';
+      const msg = (err && err.message) ? String(err.message) : '';
+      if (name === 'QuotaExceededError' || name === 'NS_ERROR_DOM_QUOTA_REACHED' || /quota|storage.*full|exceeded/i.test(msg)) {
+        return 'Tarayıcı depolama alanı dolu. Lütfen eski verileri temizleyin veya farklı bir sekmede deneyin.';
+      }
+      if (name === 'SecurityError' || /security|denied|access/i.test(msg)) {
+        return 'Tarayıcı depolama izni engellendi (gizli sekme veya çerez kısıtlaması).';
+      }
+      return msg ? `Teknik hata: ${msg}` : 'Tarayıcı hafızasına yazılamadı.';
+    }
+
+    function safeStorageSet(key, value) {
+      try {
+        const str = typeof value === 'string' ? value : JSON.stringify(value);
+        localStorage.setItem(key, str);
+        if (localStorage.getItem(key) !== str) {
+          return { ok: false, reason: 'Kayıt tarayıcı hafızasında doğrulanamadı.' };
+        }
+        return { ok: true, reason: '' };
+      } catch (err) {
+        return { ok: false, reason: describeStorageError(err) };
+      }
+    }
+
+    function sha256(ascii) {
+      function rightRotate(value, amount) {
+        return (value >>> amount) | (value << (32 - amount));
+      }
+      var mathPow = Math.pow;
+      var maxWord = mathPow(2, 32);
+      var lengthProperty = 'length';
+      var i, j;
+      var result = '';
+      var words = [];
+      var asciiBitLength = 0;
+      var hash = [];
+      var k = [];
+      var primeCounter = 0;
+      var isComposite = {};
+      for (var candidate = 2; primeCounter < 64; candidate++) {
+        if (!isComposite[candidate]) {
+          for (i = 0; i < 313; i += candidate) isComposite[i] = candidate;
+          hash[primeCounter] = (mathPow(candidate, 0.5) * maxWord) | 0;
+          k[primeCounter++] = (mathPow(candidate, 1 / 3) * maxWord) | 0;
+        }
+      }
+      try { ascii = unescape(encodeURIComponent(ascii)); } catch (e) {}
+      asciiBitLength = ascii[lengthProperty] * 8;
+      ascii += '\x80';
+      while (ascii[lengthProperty] % 64 - 56) ascii += '\x00';
+      for (i = 0; i < ascii[lengthProperty]; i++) {
+        j = ascii.charCodeAt(i);
+        words[i >> 2] |= j << ((3 - i) % 4) * 8;
+      }
+      words[words[lengthProperty]] = ((asciiBitLength / maxWord) | 0);
+      words[words[lengthProperty]] = (asciiBitLength);
+      for (j = 0; j < words[lengthProperty];) {
+        var w = words.slice(j, j += 16);
+        var oldHash = hash;
+        hash = hash.slice(0, 8);
+        for (i = 0; i < 64; i++) {
+          var w15 = w[i - 15], w2 = w[i - 2];
+          var s0 = rightRotate(w15, 7) ^ rightRotate(w15, 18) ^ (w15 >>> 3);
+          var s1 = rightRotate(w2, 17) ^ rightRotate(w2, 19) ^ (w2 >>> 10);
+          var ch = (hash[4] & hash[5]) ^ (~hash[4] & hash[6]);
+          var maj = (hash[0] & hash[1]) ^ (hash[0] & hash[2]) ^ (hash[1] & hash[2]);
+          var temp1 = hash[7] + (rightRotate(hash[4], 6) ^ rightRotate(hash[4], 11) ^ rightRotate(hash[4], 25)) + ch + k[i] + (w[i] = (i < 16) ? w[i] : (w[i - 16] + s0 + w[i - 7] + s1) | 0);
+          var temp2 = (rightRotate(hash[0], 2) ^ rightRotate(hash[0], 13) ^ rightRotate(hash[0], 22)) + maj;
+          hash = [(temp1 + temp2) | 0].concat(hash);
+          hash[4] = (hash[4] + temp1) | 0;
+        }
+        for (i = 0; i < 8; i++) hash[i] = (hash[i] + oldHash[i]) | 0;
+      }
+      for (i = 0; i < 8; i++) {
+        for (j = 3; j + 1; j--) {
+          var b = (hash[i] >>> (j * 8)) & 255;
+          result += ((b < 16) ? 0 : '') + b.toString(16);
+        }
+      }
+      return result;
+    }
+
+    function hashPin(pin, username) {
+      return sha256('PIN:' + (username || '').toLowerCase() + ':' + String(pin || '').trim() + ':' + AUTH_SECRET_SALT);
+    }
+
+    function hashSecAnswer(answer, username) {
+      return sha256('SECA:' + (username || '').toLowerCase() + ':' + String(answer || '').trim().toLowerCase() + ':' + AUTH_SECRET_SALT);
+    }
+
+    function hashRecoveryKey(key, username) {
+      const cleanKey = String(key || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      return sha256('RECKEY:' + (username || '').toLowerCase() + ':' + cleanKey + ':' + AUTH_SECRET_SALT);
+    }
+
+    function generateSessionToken(username, pinHash) {
+      return sha256('SESS:' + (username || '').toLowerCase() + ':' + (pinHash || '') + ':' + AUTH_SECRET_SALT);
+    }
+
+    function computeUserFriendId(username) {
+      const base = String(username || '').trim().toLowerCase().replace(/^local_/, '');
+      if (!base) return 'MT-000000';
+      const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let h1 = 2166136261 >>> 0;
+      let h2 = 5381 >>> 0;
+      for (let i = 0; i < base.length; i++) {
+        const ch = base.charCodeAt(i);
+        h1 = Math.imul(h1 ^ ch, 16777619) >>> 0;
+        h2 = (((h2 << 5) + h2) ^ ch) >>> 0;
+      }
+      let code = '';
+      let v1 = h1, v2 = h2;
+      for (let i = 0; i < 6; i++) {
+        const idx = ((i % 2 === 0 ? v1 : v2) + i * 7) % alphabet.length;
+        code += alphabet[Math.abs(idx)];
+        v1 = (v1 >>> 5) ^ (h2 >>> i);
+        v2 = (v2 >>> 5) ^ (h1 >>> i);
+      }
+      return 'MT-' + code;
+    }
+
+    function generateSqlNewIdKey() {
+      const chars = '0123456789ABCDEF';
+      const parts = [];
+      for (let p = 0; p < 4; p++) {
+        let part = '';
+        for (let i = 0; i < 4; i++) part += chars.charAt(Math.floor(Math.random() * chars.length));
+        parts.push(part);
+      }
+      return parts.join('-');
+    }
+
+    function isLocalEnv() {
+      if (typeof window === 'undefined') return false;
+      const loc = window.location || {};
+      const h = (loc.hostname || loc.host || '').toLowerCase();
+      const p = (loc.protocol || '').toLowerCase();
+      if (!h && !p) return false;
+      return (
+        h === 'localhost' ||
+        h === '127.0.0.1' ||
+        p === 'file:' ||
+        h.endsWith('.local') ||
+        h.startsWith('192.168.') ||
+        h.startsWith('10.') ||
+        h.startsWith('172.16.')
+      );
+    }
+
+    function getDbUsername(username) {
+      if (!username) return '';
+      const uname = String(username).toLowerCase().trim();
+      if (isLocalEnv()) return uname.startsWith('local_') ? uname : 'local_' + uname;
+      return uname.startsWith('local_') ? uname.replace(/^local_/, '') : uname;
+    }
+
+    function formatUserName(name) {
+      if (!name) return 'Kullanıcı';
+      const t = name.trim();
+      return t.charAt(0).toLocaleUpperCase('tr-TR') + t.slice(1);
+    }
+
+    function normalizeAuthUsername(raw) {
+      return String(raw || '').trim().toLowerCase()
+        .replace(/ı/g, 'i').replace(/İ/g, 'i')
+        .replace(/ğ/g, 'g').replace(/ü/g, 'u')
+        .replace(/ş/g, 's').replace(/ö/g, 'o')
+        .replace(/ç/g, 'c');
+    }
+
+    function getClientSid() {
+      let sid = 0;
+      try {
+        sid = parseInt(localStorage.getItem('mt_client_sid') || '0', 10);
+        if (!sid || sid <= 0) {
+          sid = Math.floor(100000000 + Math.random() * 900000000);
+          localStorage.setItem('mt_client_sid', String(sid));
+        }
+      } catch (e) {
+        sid = Math.floor(100000000 + Math.random() * 900000000);
+      }
+      return sid;
+    }
+
+    function loadUsers() {
+      try { usersList = JSON.parse(localStorage.getItem(USERS_KEY)) || []; }
+      catch (e) { usersList = []; }
+      const isLoc = isLocalEnv();
+      const prevCount = usersList.length;
+      if (!isLoc) {
+        usersList = usersList.filter(u => !(u.username || '').toLowerCase().startsWith('local_'));
+      } else {
+        usersList = usersList.filter(u => {
+          const uname = (u.username || '').toLowerCase();
+          return uname.startsWith('local_') || uname === 'admin';
+        });
+      }
+      let migrated = usersList.length !== prevCount;
+      usersList.forEach(u => {
+        if (u.pin) { u.pinHash = hashPin(u.pin, u.username); delete u.pin; migrated = true; }
+        if (u.secA) { u.secAHash = hashSecAnswer(u.secA, u.username); delete u.secA; migrated = true; }
+        if (!u.recoveryKeyHash) {
+          u.recoveryKeyHash = hashRecoveryKey('MT-' + u.username.toUpperCase().padEnd(4, 'X').slice(0, 4) + '-SEC-KEY9', u.username);
+          migrated = true;
+        }
+        if (!u.friendId) { u.friendId = computeUserFriendId(u.username); migrated = true; }
+        const isAdm = Boolean(u.isAdmin || u.is_admin || u.role === 'admin' || (u.username && u.username.toLowerCase() === 'admin'));
+        u.isAdmin = isAdm;
+        u.is_admin = isAdm;
+        u.role = isAdm ? 'admin' : (u.role || 'user');
+      });
+      if (!usersList.length || !usersList.some(u => u.username.toLowerCase() === 'admin')) {
+        usersList.push({
+          username: 'admin',
+          friendId: computeUserFriendId('admin'),
+          pinHash: hashPin('123456', 'admin'),
+          secQ: 'En sevdiğin renk?',
+          secAHash: hashSecAnswer('mavi', 'admin'),
+          recoveryKeyHash: hashRecoveryKey('MT-ADM1-NSEC-URE9', 'admin'),
+          role: 'admin',
+          isAdmin: true,
+          is_admin: true,
+          createdAt: Date.now()
+        });
+        migrated = true;
+      }
+      if (migrated) saveUsers();
+    }
+
+    function saveUsers() {
+      const sanitized = usersList.map(u => {
+        const copy = { ...u };
+        delete copy.pin;
+        delete copy.secA;
+        delete copy.recoveryKey;
+        return copy;
+      });
+      const res = safeStorageSet(USERS_KEY, sanitized);
+      if (res.ok && typeof sbSyncUserToCloud === 'function') {
+        sanitized.forEach(u => sbSyncUserToCloud(u));
+      }
+      return res;
+    }
+
+    function recordLoginLog(username, status, message) {
+      try {
+        let logs = [];
+        try { logs = JSON.parse(localStorage.getItem(LOGS_KEY)) || []; } catch (e) {}
+        const entry = {
+          id: uid(),
+          username: username || 'Bilinmiyor',
+          status: status,
+          message: message || '',
+          dateStr: new Date().toLocaleDateString('tr-TR', { day: '2-digit', month: 'long', year: 'numeric' }) + ' ' + new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+          timestamp: Date.now()
+        };
+        logs.unshift(entry);
+        if (logs.length > 200) logs.length = 200;
+        safeStorageSet(LOGS_KEY, logs);
+        sbRecordAuditLog(entry.username, entry.status, entry.message);
+      } catch (e) {}
+    }
+
+    async function getSupabaseCredentials() {
+      return {
+        url: (typeof APP_CONFIG !== 'undefined' && APP_CONFIG.SUPABASE && APP_CONFIG.SUPABASE.URL) ? APP_CONFIG.SUPABASE.URL : _vlt('JQ0gERhTX3A+FAIKDTU8EA0yQkNVXSIIPxcIEV4sIxEUDhUsLksaMA==', 'MyTakip_Vault_Key_2026'),
+        anonKey: (typeof APP_CONFIG !== 'undefined' && APP_CONFIG.SUPABASE && APP_CONFIG.SUPABASE.ANON_KEY) ? APP_CONFIG.SUPABASE.ANON_KEY : _vlt('PhsLER4LHDYlCRQOGDoUHCENCn1hRzstFwMpBxhrACZHHzoILDoqOWUDVkwnSA==', 'MyTakip_Vault_Key_2026')
+      };
+    }
+
+    async function initSupabase() {
+      if (sbClient) return sbClient;
+      if (sbInitPromise) return sbInitPromise;
+      sbInitPromise = (async () => {
+        try {
+          const creds = await getSupabaseCredentials();
+          if (!creds || !creds.url || !creds.anonKey) return null;
+          for (let i = 0; i < 15; i++) {
+            if (sbClient) return sbClient;
+            if (typeof window !== 'undefined' && window.supabase && window.supabase.createClient) {
+              sbClient = window.supabase.createClient(creds.url, creds.anonKey, {
+                auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+              });
+              return sbClient;
+            }
+            if (typeof window === 'undefined') break;
+            await new Promise(r => setTimeout(r, 80));
+          }
+          return null;
+        } catch (e) {
+          return null;
+        } finally {
+          if (!sbClient) sbInitPromise = null;
+        }
+      })();
+      return sbInitPromise;
+    }
+
+    async function sbSyncUserToCloud(user) {
+      const sb = await initSupabase();
+      if (!sb || !user || !user.username) return;
+      const dbUser = getDbUsername(user.username);
+      const isAdm = Boolean(user.isAdmin || user.is_admin || user.role === 'admin' || user.username.toLowerCase() === 'admin');
+      const baseRow = {
+        username: dbUser,
+        pin_hash: user.pinHash,
+        sec_q: user.secQ || '',
+        sec_a_hash: user.secAHash || '',
+        recovery_key_hash: user.recoveryKeyHash || '',
+        role: isAdm ? 'admin' : (user.role || 'user')
+      };
+      const extendedRow = Object.assign({}, baseRow, {
+        is_admin: isAdm,
+        friend_id: user.friendId || computeUserFriendId(user.username),
+        allow_friend_requests: user.allowFriendRequests !== false
+      });
+      try {
+        const res = await sb.from('mt_users').upsert([extendedRow], { onConflict: 'username' });
+        if (res && res.error) await sb.from('mt_users').upsert([baseRow], { onConflict: 'username' });
+      } catch (e) {}
+    }
+
+    async function sbRecordAuditLog(username, status, message) {
+      const sb = await initSupabase();
+      if (!sb) return;
+      try {
+        await sb.from('mt_audit_logs').insert([{
+          username: getDbUsername(username || 'Bilinmiyor'),
+          action: status || 'info',
+          details: message || '',
+          created_at: new Date().toISOString()
+        }]);
+      } catch (e) {}
+    }
+
+    async function checkConcurrentSession(username) {
+      if (!username) return { allowed: true };
+      try {
+        const sb = await initSupabase();
+        if (!sb) return { allowed: true };
+        const clientSid = getClientSid();
+        const sessionKey = 'session:' + getDbUsername(username);
+        const { data, error } = await sb.from('mt_app_state').select('*').eq('username', sessionKey).maybeSingle();
+        if (!error && data) {
+          const activeSid = Math.floor(Number(data.metropol_balance || 0));
+          const lastActive = data.updated_at ? new Date(data.updated_at).getTime() : 0;
+          const diffMs = Date.now() - lastActive;
+          if (diffMs >= 0 && diffMs < (5 * 60 * 1000) && activeSid > 0 && activeSid !== clientSid) {
+            return { allowed: false, activeSid: activeSid, lastActive: lastActive };
+          }
+        }
+      } catch (e) {}
+      return { allowed: true };
+    }
+
+    async function sbClaimActiveSession(username) {
+      if (!username) return;
+      try {
+        const sb = await initSupabase();
+        if (!sb) return;
+        const clientSid = getClientSid();
+        const sessionKey = 'session:' + getDbUsername(username);
+        await sb.from('mt_app_state').upsert([{
+          username: sessionKey,
+          metropol_balance: clientSid,
+          updated_at: new Date().toISOString()
+        }], { onConflict: 'username' });
+      } catch (e) {}
+    }
+
+    function withPromiseTimeout(promise, ms, fallbackVal) {
+      return new Promise(resolve => {
+        let done = false;
+        const t = setTimeout(() => { if (!done) { done = true; resolve(fallbackVal); } }, ms);
+        Promise.resolve(promise)
+          .then(v => { if (!done) { done = true; clearTimeout(t); resolve(v); } })
+          .catch(() => { if (!done) { done = true; clearTimeout(t); resolve(fallbackVal); } });
+      });
+    }
+
+    function togglePinVisibility(inputId, btn) {
+      const inp = document.getElementById(inputId);
+      if (!inp) return;
+      const isPwd = inp.type === 'password';
+      inp.type = isPwd ? 'text' : 'password';
+      if (btn) btn.textContent = isPwd ? '🙈' : '👁️';
+    }
+
+    function setLoginBtnState(loading) {
+      const btn = document.getElementById('loginSubmitBtn');
+      if (!btn) return;
+      btn.disabled = Boolean(loading);
+      btn.textContent = loading ? 'Giriş yapılıyor…' : 'Giriş Yap →';
+    }
+
+    function showError(errEl, errMsg, text, clearPin = false) {
+      if (errMsg) errMsg.textContent = text;
+      if (errEl) errEl.classList.add('show');
+      if (clearPin) {
+        const pinEl = document.getElementById('authPin');
+        if (pinEl) {
+          pinEl.value = '';
+          try { pinEl.focus(); } catch (e) {}
+        }
+      }
+    }
+
+    function clearAllAuthInputs() {
+      ['authUsername', 'authPin', 'regUsername', 'regPin', 'regSecA', 'forgotUser', 'forgotA', 'forgotRecKey', 'forgotNewPin'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      });
+      document.querySelectorAll('.auth-error').forEach(e => e.classList.remove('show'));
+      const checkEl = document.getElementById('regUserCheck');
+      if (checkEl) { checkEl.style.display = 'none'; checkEl.textContent = ''; }
+      const qWrap = document.getElementById('forgotQWrap');
+      if (qWrap) qWrap.classList.remove('show');
+      const pinWrap = document.getElementById('forgotNewPinWrap');
+      if (pinWrap) pinWrap.classList.remove('show');
+      const btn = document.getElementById('forgotSubmitBtn');
+      if (btn) btn.textContent = 'Güvenlik Sorusunu Getir →';
+    }
+
+    function initRegisterKey() {
+      const keyEl = document.getElementById('regGeneratedKey');
+      if (keyEl && !keyEl.value.trim()) keyEl.value = generateSqlNewIdKey();
+    }
+
+    function copyRecoveryKey() {
+      const keyEl = document.getElementById('regGeneratedKey');
+      if (!keyEl || !keyEl.value) return;
+      try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(keyEl.value); } catch (e) {}
+      toast(`✓ 16 haneli kurtarma anahtarı kopyalandı: ${keyEl.value}`, 'ok');
+    }
+
+    function showAuthView(view) {
+      clearAllAuthInputs();
+      const views = ['login', 'register', 'forgot'];
+      views.forEach(v => {
+        const el = document.getElementById('authView' + v.charAt(0).toUpperCase() + v.slice(1));
+        if (el) el.classList.toggle('active', v === view);
+      });
+      const tabsRow = document.getElementById('authTabsRow');
+      if (tabsRow) tabsRow.style.display = view === 'forgot' ? 'none' : 'grid';
+      const tabLogin = document.getElementById('tabBtnLogin');
+      const tabReg = document.getElementById('tabBtnRegister');
+      if (tabLogin) tabLogin.classList.toggle('active', view === 'login');
+      if (tabReg) tabReg.classList.toggle('active', view === 'register');
+
+      if (view === 'register') {
+        const keyEl = document.getElementById('regGeneratedKey');
+        if (keyEl) keyEl.value = '';
+        initRegisterKey();
+        setTimeout(() => { const el = document.getElementById('regUsername'); if (el) el.focus(); }, 80);
+      } else if (view === 'login') {
+        setTimeout(() => { const el = document.getElementById('authUsername'); if (el) el.focus(); }, 80);
+      } else if (view === 'forgot') {
+        setTimeout(() => { const el = document.getElementById('forgotUser'); if (el) el.focus(); }, 80);
+      }
+    }
+
+    function handlePinAutoSubmit(input) {
+      input.value = input.value.replace(/[^0-9]/g, '').slice(0, 6);
+      const errEl = document.getElementById('authError');
+      if (errEl) errEl.classList.remove('show');
+      if (input.value.length === 6) {
+        const userVal = (document.getElementById('authUsername')?.value || '').trim();
+        if (userVal && !isLoginInFlight) handleLogin();
+      }
+    }
+
+    function completeSuccessfulLogin(user, errEl, errMsg) {
+      const token = generateSessionToken(user.username, user.pinHash);
+      const r1 = safeStorageSet(AUTH_KEY, user.username);
+      const r2 = r1.ok ? safeStorageSet(SESSION_KEY, token) : r1;
+      const r3 = r2.ok ? safeStorageSet(LAST_ACTIVITY_KEY, String(Date.now())) : r2;
+      if (!r3.ok) {
+        localStorage.removeItem(AUTH_KEY);
+        localStorage.removeItem(SESSION_KEY);
+        showError(errEl, errMsg, 'Oturum kaydedilemedi: ' + r3.reason, false);
+        return;
+      }
+      if (errEl) errEl.classList.remove('show');
+      try {
+        if (typeof sessionStorage !== 'undefined') {
+          sessionStorage.removeItem('mt_admin_backup_prompted');
+          sessionStorage.removeItem('mt_page_refresh_flag');
+          sessionStorage.removeItem('mt_auth_notice');
+          sessionStorage.removeItem('mt_auth_notice_type');
+          sessionStorage.setItem('mt_just_logged_in', '1');
+          sessionStorage.setItem('mt_welcome_toast', `✓ Hoş geldiniz, ${formatUserName(user.username)}!`);
+        }
+      } catch (e) {}
+      recordLoginLog(user.username, 'success', 'Oturum başarıyla açıldı');
+      sbClaimActiveSession(user.username);
+      clearAllAuthInputs();
+      window.location.replace('./index.html');
+    }
+
+    function handleLogin(e) {
+      if (e && typeof e.preventDefault === 'function') e.preventDefault();
+      if (isLoginInFlight) return;
+      const errEl = document.getElementById('authError');
+      const errMsg = document.getElementById('authErrorMsg');
+
+      try {
+        loadUsers();
+        const rawUser = (document.getElementById('authUsername')?.value || '').trim();
+        const u = rawUser.toLowerCase();
+        const uNorm = normalizeAuthUsername(rawUser);
+        const pin = (document.getElementById('authPin')?.value || '').replace(/[^0-9]/g, '').trim();
+
+        if (errEl) errEl.classList.remove('show');
+        if (!u) { showError(errEl, errMsg, 'Lütfen kullanıcı adınızı girin.', false); return; }
+        if (pin.length !== 6 || !/^\d{6}$/.test(pin)) { showError(errEl, errMsg, 'Şifre tam 6 haneli sayısal (rakam) olmalıdır.', false); return; }
+
+        const user = usersList.find(x => {
+          const lu = (x.username || '').toLowerCase();
+          return lu === u || normalizeAuthUsername(x.username) === uNorm;
+        });
+        const matchedUname = user ? user.username.toLowerCase() : u;
+        const inputPinHash = hashPin(pin, matchedUname);
+        const altPinHash = u !== matchedUname ? hashPin(pin, u) : inputPinHash;
+
+        if (user && (user.pinHash === inputPinHash || user.pinHash === altPinHash)) {
+          if (typeof window !== 'undefined' && window.supabase) {
+            isLoginInFlight = true;
+            setLoginBtnState(true);
+            withPromiseTimeout(checkConcurrentSession(user.username), 2500, { allowed: true })
+              .then(res => {
+                isLoginInFlight = false;
+                setLoginBtnState(false);
+                if (res && res.allowed === false) {
+                  recordLoginLog(user.username, 'failed', '⛔ Eşzamanlı oturum engellendi: Bu hesap şu anda başka bir cihaz veya tarayıcıda aktif');
+                  showError(errEl, errMsg, '⛔ Bu hesap şu anda başka bir tarayıcı veya bilgisayarda açık! Güvenlik nedeniyle aynı anda birden fazla oturum açılamaz.', true);
+                  return;
+                }
+                completeSuccessfulLogin(user, errEl, errMsg);
+              })
+              .catch(() => {
+                isLoginInFlight = false;
+                setLoginBtnState(false);
+                completeSuccessfulLogin(user, errEl, errMsg);
+              });
+            return;
+          }
+          completeSuccessfulLogin(user, errEl, errMsg);
+        } else {
+          isLoginInFlight = true;
+          setLoginBtnState(true);
+          checkCloudLogin(u, pin, inputPinHash, errEl, errMsg, Boolean(user));
+        }
+      } catch (err) {
+        isLoginInFlight = false;
+        setLoginBtnState(false);
+        showError(errEl, errMsg, 'Giriş sırasında bir hata oluştu. Lütfen tekrar deneyin.', false);
+      }
+    }
+
+    async function checkCloudLogin(u, pin, inputPinHash, errEl, errMsg, hadLocalUser) {
+      try {
+        const sb = await withPromiseTimeout(initSupabase(), 2500, null);
+        if (!sb) {
+          recordLoginLog(u, 'failed', 'Bulut bağlantısı olmadan hatalı giriş denemesi');
+          const msg = hadLocalUser
+            ? 'Hatalı kullanıcı adı veya 6 haneli PIN!'
+            : 'Bulut veritabanına ulaşılamadı veya kullanıcı bu cihazda kayıtlı değil. İnternet bağlantınızı kontrol edin.';
+          showError(errEl, errMsg, msg, true);
+          return;
+        }
+        const dbUser = getDbUsername(u);
+        const queryRes = await withPromiseTimeout(
+          sb.from('mt_users').select('*').ilike('username', dbUser).limit(1).maybeSingle(),
+          5000,
+          { data: null, error: { message: 'TIMEOUT', isNetwork: true } }
+        );
+        const data = queryRes ? queryRes.data : null;
+        const error = queryRes ? queryRes.error : null;
+
+        if (error && (error.isNetwork || /fetch|network|timeout|dns|resolve/i.test(String(error.message || '')))) {
+          recordLoginLog(u, 'failed', 'Bulut veritabanı bağlantı hatası');
+          const msg = hadLocalUser
+            ? 'Hatalı kullanıcı adı veya 6 haneli PIN!'
+            : 'Bulut veritabanına (Supabase) bağlanılamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.';
+          showError(errEl, errMsg, msg, false);
+          return;
+        }
+
+        const dbHashMatch = data && (
+          data.pin_hash === inputPinHash ||
+          data.pin_hash === hashPin(pin, (data.username || '').toLowerCase())
+        );
+
+        if (!error && data && dbHashMatch) {
+          const sessionCheck = await withPromiseTimeout(checkConcurrentSession(data.username), 2500, { allowed: true });
+          if (sessionCheck && sessionCheck.allowed === false) {
+            recordLoginLog(data.username, 'failed', '⛔ Eşzamanlı oturum engellendi');
+            showError(errEl, errMsg, '⛔ Bu hesap şu anda başka bir tarayıcı veya bilgisayarda açık! Güvenlik nedeniyle aynı anda birden fazla oturum açılamaz.', true);
+            return;
+          }
+          const newUser = {
+            username: data.username,
+            friendId: data.friend_id || computeUserFriendId(data.username),
+            allowFriendRequests: data.allow_friend_requests !== false,
+            pinHash: data.pin_hash,
+            secQ: data.sec_q || '',
+            secAHash: data.sec_a_hash || '',
+            recoveryKeyHash: data.recovery_key_hash || '',
+            role: data.role || 'user',
+            createdAt: data.created_at ? new Date(data.created_at).getTime() : Date.now()
+          };
+          loadUsers();
+          const idx = usersList.findIndex(x => x.username.toLowerCase() === newUser.username.toLowerCase());
+          if (idx === -1) usersList.push(newUser);
+          else usersList[idx] = { ...usersList[idx], ...newUser };
+          saveUsers();
+          completeSuccessfulLogin(newUser, errEl, errMsg);
+        } else {
+          recordLoginLog(u, 'failed', 'Hatalı PIN veya kullanıcı adı denemesi');
+          showError(errEl, errMsg, 'Hatalı kullanıcı adı veya 6 haneli PIN!', true);
+        }
+      } catch (e) {
+        recordLoginLog(u, 'failed', 'Hatalı PIN veya bulut bağlantı hatası');
+        showError(errEl, errMsg, 'Hatalı kullanıcı adı veya 6 haneli PIN!', true);
+      } finally {
+        isLoginInFlight = false;
+        setLoginBtnState(false);
+      }
+    }
+
+    function isProfaneOrInappropriate(username) {
+      if (!username) return false;
+      let u = username.toLowerCase().trim();
+      const trMap = { 'ı': 'i', 'ğ': 'g', 'ü': 'u', 'ş': 's', 'ö': 'o', 'ç': 'c' };
+      for (const [k, v] of Object.entries(trMap)) u = u.split(k).join(v);
+      const leetMap = { '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't', '8': 'b', '@': 'a', '$': 's' };
+      let uClean = '';
+      for (const ch of u) uClean += leetMap[ch] || ch;
+      const tokens = uClean.match(/[a-z]+/g) || [];
+      const collapsedStr = uClean.replace(/(.)\1+/g, '$1').replace(/[^a-z]/g, '');
+      const rawLetters = uClean.replace(/[^a-z]/g, '');
+      const severePatterns = [
+        'amk', 'amcik', 'amcuk', 'yarrak', 'yarak', 'siktir', 'sikeyim', 'sikerim', 'sikis',
+        'orospu', 'pezevenk', 'yavsak', 'kahpe', 'kahbe', 'fahise', 'dassak', 'tasak',
+        'saksocu', 'sakso', 'gotveren', 'gotlek', 'surtuk', 'gerizekali', 'dangalak',
+        'serefsiz', 'namussuz', 'kaltak', 'dildo', 'porno', 'amguard'
+      ];
+      for (const p of severePatterns) {
+        if (collapsedStr.includes(p) || rawLetters.includes(p)) return true;
+      }
+      const boundedWords = new Set(['sik', 'pic', 'got', 'bok', 'ibne', 'oc', 'mal', 'it', 'aq', 'salak', 'aptal', 'ahmak', 'hiyar', 'pust', 'kasar', 'kopek', 'domuz']);
+      for (const t of tokens) {
+        const cToken = t.replace(/(.)\1+/g, '$1');
+        if (boundedWords.has(t) || boundedWords.has(cToken)) return true;
+        for (const b of ['sik', 'pic', 'orospu', 'ibne', 'oc']) {
+          if (t.startsWith(b) || t.endsWith(b)) return true;
+        }
+      }
+      return false;
+    }
+
+    function checkUsernameLive(val) {
+      const u = (val || '').trim().toLowerCase();
+      const checkEl = document.getElementById('regUserCheck');
+      if (!checkEl) return;
+      if (!u) { checkEl.style.display = 'none'; return; }
+      checkEl.style.display = 'block';
+      if (isProfaneOrInappropriate(u)) {
+        checkEl.style.color = 'var(--err)';
+        checkEl.textContent = '❌ Uygunsuz veya hakaret içeren kullanıcı adları kabul edilmez!';
+        return;
+      }
+      loadUsers();
+      if (usersList.some(x => x.username.toLowerCase() === u)) {
+        checkEl.style.color = 'var(--err)';
+        checkEl.textContent = '❌ Bu kullanıcı adı zaten alınmış!';
+      } else {
+        checkEl.style.color = 'var(--ok)';
+        checkEl.textContent = '✓ Bu kullanıcı adı kullanılabilir.';
+      }
+    }
+
+    function handleRegister(e) {
+      if (e) e.preventDefault();
+      loadUsers();
+      const u = (document.getElementById('regUsername').value || '').trim().toLowerCase();
+      const pin = (document.getElementById('regPin').value || '').trim();
+      const q = document.getElementById('regSecQ').value;
+      const a = (document.getElementById('regSecA').value || '').trim().toLowerCase();
+      const errEl = document.getElementById('regError');
+      const errMsg = document.getElementById('regErrorMsg');
+      if (errEl) errEl.classList.remove('show');
+
+      if (!u || u.length < 3) { showError(errEl, errMsg, 'Kullanıcı adı en az 3 karakter olmalıdır.'); return; }
+      if (isProfaneOrInappropriate(u)) { showError(errEl, errMsg, 'Kullanıcı adı uygunsuz ifadeler içeremez.'); return; }
+      if (usersList.some(x => x.username.toLowerCase() === u)) { showError(errEl, errMsg, 'Bu kullanıcı adı zaten alınmış! Farklı bir kullanıcı adı seçin.'); return; }
+      if (pin.length !== 6 || !/^\d{6}$/.test(pin)) { showError(errEl, errMsg, 'Şifre sadece rakamlardan oluşmalı ve tam 6 haneli olmalıdır.'); return; }
+      if (!a) { showError(errEl, errMsg, 'Lütfen güvenlik sorusunun cevabını girin.'); return; }
+
+      const recoveryKey = (document.getElementById('regGeneratedKey')?.value || generateSqlNewIdKey()).trim().toUpperCase();
+      const prevUsers = usersList.slice();
+      usersList.push({
+        username: u,
+        friendId: computeUserFriendId(u),
+        allowFriendRequests: true,
+        pinHash: hashPin(pin, u),
+        secQ: q,
+        secAHash: hashSecAnswer(a, u),
+        recoveryKeyHash: hashRecoveryKey(recoveryKey, u),
+        createdAt: Date.now()
+      });
+      const saveRes = saveUsers();
+      if (!saveRes.ok) {
+        usersList = prevUsers;
+        showError(errEl, errMsg, 'Hesap kaydedilemedi: ' + saveRes.reason);
+        return;
+      }
+
+      recordLoginLog(u, 'register', 'Yeni kullanıcı kaydı oluşturuldu');
+      try { if (navigator.clipboard) navigator.clipboard.writeText(recoveryKey); } catch (e) {}
+
+      alert(`🎉 HESABINIZ BAŞARIYLA OLUŞTURULDU!\n\n🔐 16 Haneli Kurtarma Anahtarınız:\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n   ${recoveryKey}\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n✓ Bu anahtar panonuza kopyalandı.\n⚠️ Lütfen bu anahtarı güvenli bir yere not ediniz!`);
+
+      showAuthView('login');
+      const loginUserEl = document.getElementById('authUsername');
+      if (loginUserEl) loginUserEl.value = u;
+      const loginPinEl = document.getElementById('authPin');
+      if (loginPinEl) setTimeout(() => loginPinEl.focus(), 120);
+      showNotice('🎉 Hesabınız oluşturuldu! Şimdi 6 haneli PIN kodunuzla giriş yapabilirsiniz.', 'ok');
+    }
+
+    function loadForgotSecQ() {
+      const u = (document.getElementById('forgotUser').value || '').trim().toLowerCase();
+      if (!u) return;
+      loadUsers();
+      const user = usersList.find(x => x.username.toLowerCase() === u);
+      const qWrap = document.getElementById('forgotQWrap');
+      const pinWrap = document.getElementById('forgotNewPinWrap');
+      const qLbl = document.getElementById('forgotQLbl');
+      const btn = document.getElementById('forgotSubmitBtn');
+      const errEl = document.getElementById('forgotError');
+      const errMsg = document.getElementById('forgotErrorMsg');
+
+      const reveal = (secQText) => {
+        if (errEl) errEl.classList.remove('show');
+        if (qWrap) qWrap.classList.add('show');
+        if (pinWrap) pinWrap.classList.add('show');
+        if (qLbl) qLbl.textContent = '1. Seçenek: Güvenlik Sorunuz (' + (secQText || 'En sevdiğin renk?') + ')';
+        if (btn) btn.textContent = 'Şifremi Sıfırla →';
+      };
+
+      if (user) {
+        reveal(user.secQ);
+      } else {
+        initSupabase().then(sb => {
+          if (!sb) { showError(errEl, errMsg, 'Kullanıcı bulunamadı!'); return; }
+          const dbUser = getDbUsername(u);
+          sb.from('mt_users').select('*').eq('username', dbUser).maybeSingle().then(({ data }) => {
+            if (data) {
+              const cu = {
+                username: data.username,
+                friendId: data.friend_id || computeUserFriendId(data.username),
+                pinHash: data.pin_hash,
+                secQ: data.sec_q || '',
+                secAHash: data.sec_a_hash || '',
+                recoveryKeyHash: data.recovery_key_hash || '',
+                role: data.role || 'user',
+                createdAt: data.created_at ? new Date(data.created_at).getTime() : Date.now()
+              };
+              loadUsers();
+              if (!usersList.some(x => x.username.toLowerCase() === cu.username.toLowerCase())) {
+                usersList.push(cu);
+                saveUsers();
+              }
+              reveal(cu.secQ);
+            } else {
+              showError(errEl, errMsg, 'Kullanıcı bulunamadı!');
+            }
+          });
+        });
+      }
+    }
+
+    function handleForgot(e) {
+      if (e) e.preventDefault();
+      const now = Date.now();
+      const errEl = document.getElementById('forgotError');
+      const errMsg = document.getElementById('forgotErrorMsg');
+      if (errEl) errEl.classList.remove('show');
+
+      if (forgotLockedUntil > now) {
+        const remainMin = Math.ceil((forgotLockedUntil - now) / 60000);
+        showError(errEl, errMsg, `⏳ Çok fazla hatalı deneme yapıldı! Lütfen ${remainMin} dakika sonra tekrar deneyin.`);
+        return;
+      }
+
+      const u = (document.getElementById('forgotUser').value || '').trim().toLowerCase();
+      const a = (document.getElementById('forgotA')?.value || '').trim().toLowerCase();
+      const recKey = (document.getElementById('forgotRecKey')?.value || '').trim().toUpperCase();
+      const newPin = (document.getElementById('forgotNewPin').value || '').trim();
+
+      loadUsers();
+      const user = usersList.find(x => x.username.toLowerCase() === u);
+      if (!user) { loadForgotSecQ(); return; }
+
+      let verified = false;
+      if (recKey && user.recoveryKeyHash && hashRecoveryKey(recKey, user.username) === user.recoveryKeyHash) {
+        verified = true;
+      } else if (a && user.secAHash && hashSecAnswer(a, user.username) === user.secAHash) {
+        verified = true;
+      }
+
+      if (!verified) {
+        forgotAttempts++;
+        if (forgotAttempts >= 5) {
+          forgotLockedUntil = now + (15 * 60 * 1000);
+          showError(errEl, errMsg, '❌ 5 kez hatalı deneme yapıldı! Güvenlik amacıyla 15 dakika boyunca şifre sıfırlama kilitlendi.');
+          return;
+        }
+        showError(errEl, errMsg, `Güvenlik cevabı veya 16 haneli kurtarma anahtarı hatalı! (Kalan hak: ${5 - forgotAttempts})`);
+        return;
+      }
+
+      if (newPin.length !== 6 || !/^\d{6}$/.test(newPin)) {
+        showError(errEl, errMsg, 'Yeni şifreniz tam 6 haneli sayısal (rakam) olmalıdır.');
+        return;
+      }
+
+      const prevHash = user.pinHash;
+      user.pinHash = hashPin(newPin, user.username);
+      delete user.pin;
+      const saveRes = saveUsers();
+      if (!saveRes.ok) {
+        user.pinHash = prevHash;
+        showError(errEl, errMsg, 'Şifre kaydedilemedi: ' + saveRes.reason);
+        return;
+      }
+
+      forgotAttempts = 0;
+      forgotLockedUntil = 0;
+      recordLoginLog(user.username, 'reset', 'Kullanıcı şifresini sıfırladı');
+      sbSyncUserToCloud(user);
+
+      showAuthView('login');
+      const loginUserEl = document.getElementById('authUsername');
+      if (loginUserEl) loginUserEl.value = user.username;
+      const loginPinEl = document.getElementById('authPin');
+      if (loginPinEl) setTimeout(() => loginPinEl.focus(), 120);
+      showNotice('✓ Şifreniz başarıyla sıfırlandı! Yeni 6 haneli PIN kodunuzla giriş yapın.', 'ok');
+    }
+
+    function checkExistingSession() {
+      loadUsers();
+      const activeUser = localStorage.getItem(AUTH_KEY);
+      const sessionToken = localStorage.getItem(SESSION_KEY);
+      if (activeUser && sessionToken) {
+        const user = usersList.find(u => u.username.toLowerCase() === activeUser.toLowerCase());
+        if (user && generateSessionToken(user.username, user.pinHash) === sessionToken) {
+          try {
+            if (typeof sessionStorage !== 'undefined') {
+              sessionStorage.removeItem('mt_page_refresh_flag');
+              sessionStorage.setItem('mt_just_logged_in', '1');
+            }
+          } catch (e) {}
+          window.location.replace('./index.html');
+          return true;
+        }
+        localStorage.removeItem(AUTH_KEY);
+        localStorage.removeItem(SESSION_KEY);
+        localStorage.removeItem(LAST_ACTIVITY_KEY);
+      }
+      return false;
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      if (checkExistingSession()) return;
+      try {
+        if (typeof sessionStorage !== 'undefined') {
+          const notice = sessionStorage.getItem('mt_auth_notice');
+          const noticeType = sessionStorage.getItem('mt_auth_notice_type') || 'info';
+          if (notice) {
+            sessionStorage.removeItem('mt_auth_notice');
+            sessionStorage.removeItem('mt_auth_notice_type');
+            showNotice(notice, noticeType);
+          } else if (sessionStorage.getItem('mt_show_reload_logout_msg') === '1') {
+            sessionStorage.removeItem('mt_show_reload_logout_msg');
+            showNotice('Sayfa yenilendiği için oturumunuz güvenlik amacıyla sonlandırıldı.', 'info');
+          }
+        }
+      } catch (e) {}
+
+      const params = new URLSearchParams(window.location.search || '');
+      const initialView = params.get('view');
+      if (initialView === 'register' || initialView === 'forgot') {
+        showAuthView(initialView);
+      } else {
+        setTimeout(() => {
+          const el = document.getElementById('authUsername');
+          if (el) el.focus();
+        }, 80);
+      }
+    });
+  </script>
+</body>
+</html>
