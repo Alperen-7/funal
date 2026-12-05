@@ -96,7 +96,10 @@ html {
 
 body {
   font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-  background: var(--bg-base);
+  background-color: var(--bg-base);
+  background-image:
+    radial-gradient(circle 600px at 15% 10%, rgba(99, 102, 241, 0.10), transparent 70%),
+    radial-gradient(circle 500px at 85% 85%, rgba(6, 182, 212, 0.07), transparent 70%);
   color: var(--txt);
   min-height: 100vh;
   min-height: 100dvh;
@@ -118,25 +121,15 @@ body:has(.ov.open) {
   overflow: hidden;
 }
 
-body::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-  background:
-    radial-gradient(circle 600px at 15% 10%, rgba(99, 102, 241, 0.12), transparent 70%),
-    radial-gradient(circle 500px at 85% 85%, rgba(6, 182, 212, 0.08), transparent 70%),
-    radial-gradient(circle 700px at 50% 50%, rgba(16, 185, 129, 0.04), transparent 75%);
+html.auth-ready .auth-overlay {
+  display: none !important;
 }
 
 .auth-overlay {
   position: fixed;
   inset: 0;
   z-index: 1000;
-  background: rgba(8, 11, 18, 0.94);
-  backdrop-filter: blur(28px);
-  -webkit-backdrop-filter: blur(28px);
+  background: var(--bg-base);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -150,9 +143,9 @@ body::before {
     max(16px, env(safe-area-inset-right))
     max(20px, env(safe-area-inset-bottom))
     max(16px, env(safe-area-inset-left));
-  transition: opacity 0.35s var(--ease), visibility 0.35s var(--ease);
 }
 .auth-overlay.hidden {
+  display: none !important;
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -297,11 +290,8 @@ body::before {
   position: sticky;
   top: 0;
   z-index: 200;
-  background: rgba(8, 11, 18, 0.82);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  background: rgba(10, 14, 24, 0.96);
   border-bottom: 1px solid var(--bdr);
-  transition: all 0.2s var(--ease);
 }
 .hdr-in {
   max-width: 1320px;
@@ -1309,12 +1299,14 @@ body::before {
   border-radius: var(--r-lg);
   padding: 14px;
   cursor: pointer;
-  transition: all 0.25s var(--spring);
+  transition: transform 0.2s var(--ease), border-color 0.2s var(--ease), box-shadow 0.2s var(--ease);
   position: relative;
   overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: 10px;
+  content-visibility: auto;
+  contain-intrinsic-size: 0 320px;
 }
 .card:hover {
   transform: translateY(-3px);
@@ -1344,14 +1336,13 @@ body::before {
   position: absolute;
   bottom: 7px;
   right: 7px;
-  background: rgba(10, 14, 24, 0.72);
+  background: rgba(10, 14, 24, 0.82);
   color: #fff;
   font-size: 12px;
   line-height: 1;
   padding: 5px 7px;
   border-radius: 7px;
   border: 1px solid rgba(255, 255, 255, 0.14);
-  backdrop-filter: blur(4px);
   pointer-events: none;
 }
 .card .ci-ph {
@@ -1570,14 +1561,13 @@ body::before {
   position: absolute;
   bottom: 10px;
   right: 10px;
-  background: rgba(10, 14, 24, 0.78);
+  background: rgba(10, 14, 24, 0.86);
   color: #fff;
   font-size: 11.5px;
   font-weight: 600;
   padding: 4px 10px;
   border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(4px);
   pointer-events: none;
 }
 .di-photo-actions {
@@ -2031,11 +2021,9 @@ body::before {
 .ov {
   position: fixed;
   inset: 0;
-  background: rgba(8, 11, 18, 0.78);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: rgba(8, 11, 18, 0.84);
   z-index: 500;
-  display: flex;
+  display: none;
   align-items: center;
   justify-content: center;
   padding: 20px;
@@ -2044,15 +2032,16 @@ body::before {
     max(20px, env(safe-area-inset-right))
     max(20px, env(safe-area-inset-bottom))
     max(20px, env(safe-area-inset-left));
-  opacity: 0;
-  pointer-events: none;
-  transition: all 0.25s var(--ease);
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
 }
 .ov.open {
-  opacity: 1;
-  pointer-events: all;
+  display: flex;
+  animation: ovFade 0.16s ease both;
+}
+@keyframes ovFade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
 }
 .modal {
   background: var(--bg-surface);
@@ -3565,8 +3554,7 @@ body::before {
   position: fixed;
   inset: 0;
   z-index: 9999;
-  background: rgba(5, 8, 16, 0.94);
-  backdrop-filter: blur(8px);
+  background: rgba(5, 8, 16, 0.96);
   display: none;
   flex-direction: column;
   padding: max(12px, env(safe-area-inset-top, 12px)) max(12px, env(safe-area-inset-right, 12px)) max(14px, env(safe-area-inset-bottom, 14px)) max(12px, env(safe-area-inset-left, 12px));

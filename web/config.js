@@ -55,6 +55,7 @@ if (typeof window !== 'undefined') {
   if (typeof document !== 'undefined') {
     try {
       const s2 = document.createElement('script');
+      s2.async = true;
       s2.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
       document.head.appendChild(s2);
     } catch(e) {}

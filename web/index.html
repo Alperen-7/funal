@@ -9,12 +9,29 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>MyTakip – Market & Gelir/Gider</title>
   <meta name="description" content="Farklı marketlerdeki ürün fiyatlarını kaydedin ve karşılaştırın." />
-  
+  <script>
+    (function () {
+      try {
+        if (typeof window === 'undefined' || !window.location || typeof window.location.replace !== 'function') return;
+        var proto = String(window.location.protocol || '').toLowerCase();
+        if (proto !== 'http:' && proto !== 'https:' && proto !== 'file:') return;
+        var u = localStorage.getItem('mytakip_auth_v2');
+        var t = localStorage.getItem('mytakip_session_v2');
+        if (!u || !t) {
+          window._navigatingToLogin = true;
+          window.location.replace('./login.html');
+          return;
+        }
+        if (document.documentElement && document.documentElement.classList) {
+          document.documentElement.classList.add('auth-ready');
+        }
+      } catch (e) {}
+    })();
+  </script>
   <script src="config.js"></script>
   <script src="runtime-config.js"></script>
-  <script src="mobile.js"></script>
-  <script src="bist_stocks.js"></script>
-  <script defer src="https://unpkg.com/tesseract.js@4/dist/tesseract.min.js"></script>
+  <script defer src="mobile.js"></script>
+  <script defer src="bist_stocks.js"></script>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -296,7 +313,7 @@
         <div class="sc"><span class="sc-ico">📦</span><div><div class="sc-val" id="sUniq">0</div><div class="sc-lbl">Farklı Ürün</div></div></div>
       </div>
       <div class="filters">
-        <div class="sw"><span class="si">🔍</span><input type="text" id="searchInput" placeholder="Ürün, marka veya market ara…" oninput="applyFilters()" /></div>
+        <div class="sw"><span class="si">🔍</span><input type="text" id="searchInput" placeholder="Ürün, marka veya market ara…" oninput="scheduleApplyFilters()" /></div>
         <select class="fsel" id="mktFilter" onchange="applyFilters()"><option value="">Tüm Marketler</option></select>
         <select class="fsel" id="catFilter" onchange="applyFilters()">
           <option value="">Tüm Kategoriler</option>
@@ -2096,10 +2113,13 @@ function checkAuth() {
       loadFinance();
       loadMetropol();
       loadInvest();
+      loadBills();
       loadInvestTrades();
-      if (typeof sbPullUserData === 'function') sbPullUserData(activeUser);
       goHome();
-      initNativePushOnLaunch();
+      setTimeout(() => {
+        if (typeof sbPullUserData === 'function') sbPullUserData(activeUser);
+        initNativePushOnLaunch();
+      }, 60);
     }
   } else {
     if (redirectToLoginPage()) return;
@@ -4484,7 +4504,7 @@ function normalizeFriendUsername(u) {
 function getCurrentUserFriendId(username) {
   const uname = normalizeFriendUsername(username || localStorage.getItem(AUTH_KEY));
   if (!uname) return 'MT-000000';
-  loadUsers();
+  if (!usersList || !usersList.length) loadUsers();
   const user = (usersList || []).find(u => normalizeFriendUsername(u.username) === uname);
   if (user && user.friendId && FRIEND_ID_REGEX.test(String(user.friendId).toUpperCase())) {
     return String(user.friendId).toUpperCase();
@@ -5770,15 +5790,25 @@ function submitAddBill(e) {
 
 document.addEventListener('DOMContentLoaded', () => {
   checkAuth();
-  load(); loadFinance(); loadMetropol(); loadInvest(); loadBills(); loadInvestTrades(); initInvestAutoRefresh(); setToday(); updateHomeSummary();
+  if (!localStorage.getItem(AUTH_KEY)) return;
+  setToday();
+  if (localStorage.getItem(AUTH_KEY).toLowerCase() !== 'admin') {
+    updateHomeSummary();
+    setTimeout(() => { initInvestAutoRefresh(); }, 150);
+  }
   
-  document.getElementById('pName').addEventListener('input', handleAC);
-  document.getElementById('pName').addEventListener('blur', () => setTimeout(()=>{ document.getElementById('acList').style.display='none'; },160));
+  const pNameEl = document.getElementById('pName');
+  if (pNameEl) {
+    pNameEl.addEventListener('input', handleAC);
+    pNameEl.addEventListener('blur', () => setTimeout(()=>{ document.getElementById('acList').style.display='none'; },160));
+  }
 
   const dz = document.getElementById('ocrDropZone');
-  dz.addEventListener('dragover', e => { e.preventDefault(); dz.style.borderColor = 'var(--acc)'; });
-  dz.addEventListener('dragleave', () => { dz.style.borderColor = ''; });
-  dz.addEventListener('drop', e => { e.preventDefault(); dz.style.borderColor = ''; const f = e.dataTransfer.files[0]; if(f) processOcrFile(f); });
+  if (dz) {
+    dz.addEventListener('dragover', e => { e.preventDefault(); dz.style.borderColor = 'var(--acc)'; });
+    dz.addEventListener('dragleave', () => { dz.style.borderColor = ''; });
+    dz.addEventListener('drop', e => { e.preventDefault(); dz.style.borderColor = ''; const f = e.dataTransfer.files[0]; if(f) processOcrFile(f); });
+  }
 });
 
 function stripTrCircumflex(str) {
@@ -5971,6 +6001,15 @@ function updateWeightDl() {
   all.forEach(w => { const o = document.createElement('option'); o.value = w; dl.appendChild(o); });
 }
 
+let _filterDebounceTimer = null;
+function scheduleApplyFilters() {
+  if (_filterDebounceTimer) clearTimeout(_filterDebounceTimer);
+  _filterDebounceTimer = setTimeout(() => {
+    _filterDebounceTimer = null;
+    applyFilters();
+  }, 110);
+}
+
 function applyFilters() {
   const q   = normTr(document.getElementById('searchInput').value);
   const mkt = document.getElementById('mktFilter').value;
@@ -5993,50 +6032,68 @@ function applyFilters() {
     return matchQ && (!mktKey || normTr(p.market) === mktKey) && (!catKey || normTr(p.category) === catKey);
   });
   list.sort((a,b)=>{
-    if(srt==='date-desc') return new Date(b.date)-new Date(a.date);
-    if(srt==='date-asc')  return new Date(a.date)-new Date(b.date);
+    if(srt==='date-desc') return (b.date || '').localeCompare(a.date || '');
+    if(srt==='date-asc')  return (a.date || '').localeCompare(b.date || '');
     if(srt==='price-asc') return +a.price-+b.price;
     if(srt==='price-desc')return +b.price-+a.price;
     if(srt==='name-asc')  return a.name.localeCompare(b.name,'tr');
     return 0;
   });
-  renderGrid(list);
+  renderGrid(list, allVisible, hasFriends);
 }
 
-function buildPriceMap() {
+function buildPriceMap(sourceList) {
   const m={};
-  getVisibleMarketProducts().forEach(p=>{ const k=normTr(p.name); if(!m[k])m[k]={min:Infinity,max:-Infinity,cnt:0}; if(+p.price<m[k].min)m[k].min=+p.price; if(+p.price>m[k].max)m[k].max=+p.price; m[k].cnt++; });
+  (sourceList || getVisibleMarketProducts()).forEach(p=>{ const k=normTr(p.name); if(!m[k])m[k]={min:Infinity,max:-Infinity,cnt:0}; if(+p.price<m[k].min)m[k].min=+p.price; if(+p.price>m[k].max)m[k].max=+p.price; m[k].cnt++; });
   return m;
 }
 
-function renderGrid(list) {
+function renderGrid(list, cachedVisible, cachedHasFriends) {
   const grid = document.getElementById('prodGrid'), empty = document.getElementById('emptyState');
-  const allVisible = getVisibleMarketProducts();
+  const allVisible = cachedVisible || getVisibleMarketProducts();
   if (allVisible.length === 0) { grid.innerHTML = ''; empty.style.display = 'block'; return; }
   empty.style.display = 'none';
   if (list.length === 0) {
     grid.innerHTML = '<p style="color:var(--txt3);padding:50px 0;text-align:center;grid-column:1/-1">Eşleşen ürün bulunamadı.</p>';
     return;
   }
-  const hasFriends = getAcceptedFriends().length > 0 || friendProducts.length > 0;
-  const pm = buildPriceMap();
+  const hasFriends = cachedHasFriends !== undefined ? cachedHasFriends : (getAcceptedFriends().length > 0 || friendProducts.length > 0);
+  const pm = {};
+  const byNameMap = new Map();
+  for (let i = 0; i < allVisible.length; i++) {
+    const item = allVisible[i];
+    const k = normTr(item.name);
+    const pr = +item.price;
+    if (!pm[k]) pm[k] = { min: pr, max: pr, cnt: 1 };
+    else {
+      if (pr < pm[k].min) pm[k].min = pr;
+      if (pr > pm[k].max) pm[k].max = pr;
+      pm[k].cnt++;
+    }
+    let grp = byNameMap.get(k);
+    if (!grp) { grp = []; byNameMap.set(k, grp); }
+    grp.push(item);
+  }
+  byNameMap.forEach(grp => {
+    if (grp.length > 1) {
+      grp.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0));
+    }
+  });
+
   grid.innerHTML = list.map(p => {
     const k = normTr(p.name), pm_ = pm[k];
     const multi = pm_ && pm_.cnt > 1;
     const badge = multi && +p.price <= pm_.min ? '<div class="pb pb-cheap">✓ En Ucuz</div>' : (multi && +p.price >= pm_.max ? '<div class="pb pb-exp">↑ En Pahalı</div>' : '');
     const e = getCatEmoji(p.category), c = color(p.market);
 
-    const allSame = allVisible
-      .filter(item => normTr(item.name) === k)
-      .sort((a,b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0));
-
+    const allSame = byNameMap.get(k) || [p];
     const isLatest = allSame.length > 1 && String(allSame[0].id) === String(p.id);
-    const olderRecords = allSame.filter(item => String(item.id) !== String(p.id));
+    const olderRecords = allSame.length > 1 ? allSame.filter(item => String(item.id) !== String(p.id)) : [];
 
     let historyBadge = '';
     if (olderRecords.length > 0) {
-      
-      const prevInSameMkt = olderRecords.find(item => normTr(item.market) === normTr(p.market));
+      const mktK = normTr(p.market);
+      const prevInSameMkt = olderRecords.find(item => normTr(item.market) === mktK);
       const prev = prevInSameMkt || olderRecords[0];
       const diff = p.price - prev.price;
       const pct = prev.price > 0 ? Math.abs((diff / prev.price) * 100).toFixed(1) : 0;
@@ -6073,7 +6130,7 @@ function renderGrid(list) {
       ${badge}
       ${isLatest ? '<div class="pb-latest">⚡ En Son Güncel</div>' : ''}
       <div class="lock-b" title="${p.isFriendProduct ? 'Arkadaş Paylaşımı' : 'Kayıt Kilitli'}">${p.isFriendProduct ? '🤝' : '🔒'}</div>
-      ${p.img ? `<div class="ci-wrap" onclick="event.stopPropagation();openPhotoZoom('${p.id}')" title="Fotoğrafı büyütmek için tıklayın"><img class="ci" src="${p.img}" alt="${x(p.name)}" loading="lazy"><span class="ci-zoom-pill">🔍</span></div>` : `<div class="ci-ph">${e}</div>`}
+      ${p.img ? `<div class="ci-wrap" onclick="event.stopPropagation();openPhotoZoom('${p.id}')" title="Fotoğrafı büyütmek için tıklayın"><img class="ci" src="${p.img}" alt="${x(p.name)}" loading="lazy" decoding="async"><span class="ci-zoom-pill">🔍</span></div>` : `<div class="ci-ph">${e}</div>`}
       <div class="cb">
         <div class="ct">
           <div class="cn">${x(p.name)}</div>
@@ -7089,6 +7146,26 @@ function preprocessImageForOCR(file) {
   });
 }
 
+let _tesseractLoadPromise = null;
+function ensureTesseractLoaded() {
+  if (typeof Tesseract !== 'undefined') return Promise.resolve(true);
+  if (_tesseractLoadPromise) return _tesseractLoadPromise;
+  _tesseractLoadPromise = new Promise(resolve => {
+    try {
+      const s = document.createElement('script');
+      s.src = 'https://unpkg.com/tesseract.js@4/dist/tesseract.min.js';
+      s.async = true;
+      s.onload = () => resolve(typeof Tesseract !== 'undefined');
+      s.onerror = () => { _tesseractLoadPromise = null; resolve(false); };
+      document.head.appendChild(s);
+    } catch (e) {
+      _tesseractLoadPromise = null;
+      resolve(false);
+    }
+  });
+  return _tesseractLoadPromise;
+}
+
 async function processOcrFile(file) {
   if (!file.type.startsWith('image/')) { toast('Lütfen bir görsel dosyası seçin.', 'err'); return; }
 
@@ -7148,7 +7225,11 @@ async function processOcrFile(file) {
       setTimeout(() => { prog.classList.remove('show'); parseReceiptText(text); }, 350);
 
     } else {
-      
+      if (typeof Tesseract === 'undefined') {
+        msg.textContent = 'OCR motoru yükleniyor…';
+        fill.style.width = '6%';
+        await ensureTesseractLoaded();
+      }
       if (typeof Tesseract === 'undefined') {
         throw new Error('Tesseract yüklenemedi — internet bağlantınızı kontrol edin ya da OCR.space API anahtarı kullanın.');
       }
