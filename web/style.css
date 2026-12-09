@@ -2039,6 +2039,56 @@ html.auth-ready .auth-overlay {
 .det-variant-link:hover {
   border-color: var(--pri);
 }
+.cmp-fix-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px dashed rgba(245, 158, 11, 0.55);
+  background: rgba(245, 158, 11, 0.12);
+  color: #fbbf24;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.cmp-fix-btn:hover {
+  background: rgba(245, 158, 11, 0.22);
+}
+.det-meta-edit {
+  margin: 10px 0 12px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--bg-surface2);
+  border: 1px solid rgba(99, 102, 241, 0.35);
+}
+.det-meta-edit-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--pri-h);
+  margin-bottom: 8px;
+}
+.det-meta-edit-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+@media (max-width: 480px) {
+  .det-meta-edit-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.det-meta-edit input {
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--bg-surface);
+  border: 1px solid var(--bdr);
+  color: var(--txt);
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 12.5px;
+}
 
 .verdict {
   padding: 13px 15px;

@@ -383,8 +383,8 @@
           <div class="cmp-panel-title"><span class="dot" style="background:#22d3ee"></span> Şu An Gördüğüm</div>
           <div class="cmp-fg"><label>Ürün Adı</label><input type="text" id="cmpName" readonly style="opacity:.7;cursor:default" /></div>
           <div class="cmp-fg-row">
-            <div class="cmp-fg"><label for="cmpBrand">Marka</label><input type="text" id="cmpBrand" placeholder="ör: Solo, Selpak…" list="cmpBrandDl" autocomplete="off" oninput="onCmpCriteriaChange()" /><datalist id="cmpBrandDl"></datalist></div>
-            <div class="cmp-fg"><label for="cmpWeight">İçerik / Adet / Gramaj</label><input type="text" id="cmpWeight" placeholder="ör: 6'lı Rulo, 12'li, 1 kg…" list="cmpWeightDl" autocomplete="off" oninput="onCmpCriteriaChange()" /><datalist id="cmpWeightDl"></datalist></div>
+            <div class="cmp-fg"><label for="cmpBrand">Marka *</label><input type="text" id="cmpBrand" placeholder="ör: Solo, Selpak…" list="cmpBrandDl" autocomplete="off" oninput="onCmpCriteriaChange()" /><datalist id="cmpBrandDl"></datalist></div>
+            <div class="cmp-fg"><label for="cmpWeight">İçerik / Adet / Gramaj *</label><input type="text" id="cmpWeight" placeholder="ör: 6'lı Rulo, 12'li, 1 kg…" list="cmpWeightDl" autocomplete="off" oninput="onCmpCriteriaChange()" /><datalist id="cmpWeightDl"></datalist></div>
           </div>
           <div class="cmp-fg"><label>Market *</label><input type="text" id="cmpMkt" placeholder="ör: Migros, Carrefour…" list="cmpMktDl" oninput="updateVerdict()" /><datalist id="cmpMktDl"></datalist></div>
           <div class="cmp-fg"><label>Fiyat (₺) *</label><div class="cmp-price-wrap"><span class="cmp-price-sym">₺</span><input type="number" id="cmpPrice" placeholder="0,00" step="0.01" min="0" oninput="updateVerdict()" /></div></div>
@@ -834,8 +834,8 @@
         <datalist id="brandDl"></datalist>
       </div>
       <div class="fg">
-        <label for="pWeight">Gramaj / Miktar (opsiyonel)</label>
-        <input id="pWeight" type="text" placeholder="ör: 500 g, 1 kg, 1 L, 250 ml, 6'lı…" autocomplete="off" list="weightDl" />
+        <label for="pWeight">Ürün İçeriği / Adet / Gramaj *</label>
+        <input id="pWeight" type="text" placeholder="ör: 6'lı Rulo, 12'li, 500 g, 1 kg, 1 L…" required autocomplete="off" list="weightDl" />
         <datalist id="weightDl"></datalist>
       </div>
       <div class="fg">
@@ -7057,18 +7057,23 @@ function renderCmpRecords() {
     const worstLbl = compareMode === 'unit' ? '↑ En Pahalı Birim' : '↑ En Pahalı';
     const lbl = best ? `<div class="cmp-rec-lbl lbl-best">${bestLbl}</div>` : (worst ? `<div class="cmp-rec-lbl lbl-worst">${worstLbl}</div>` : '');
     const ownerTag = p.isFriendProduct ? ` <span class="c-owner-inline">👤 ${x(p.ownerDisplayName)}</span>` : '';
-    const brandText = String(p.brand || '').trim() || 'Belirtilmemiş';
-    const contentText = entry.contentLabel || 'Belirtilmemiş';
+    const brandText = String(p.brand || '').trim();
+    const contentText = entry.contentLabel;
     const noteText = String(p.note || '').trim();
+    const missingMeta = !brandText || !contentText;
+    const fixMetaBtn = (!p.isFriendProduct && missingMeta)
+      ? `<button type="button" class="cmp-fix-btn" onclick="openDet('${xa(p.id)}')">✏️ Marka / İçerik Ekle</button>`
+      : '';
 
     return `<div class="cmp-rec ${best ? 'best' : (worst ? 'worst' : '')}">
       <div class="cmp-rec-dot" style="background:${c}"></div>
       <div class="cmp-rec-info">
         <div class="cmp-rec-mkt">🏪 ${x(p.market)}${ownerTag}</div>
         <div class="cmp-rec-specs">
-          <span class="cmp-spec-pill brand">🏷️ Marka: ${x(brandText)}</span>
-          <span class="cmp-spec-pill content">📦 İçerik: ${x(contentText)}</span>
+          <span class="cmp-spec-pill brand">🏷️ Marka: ${x(brandText || 'Eksik')}</span>
+          <span class="cmp-spec-pill content">📦 İçerik: ${x(contentText || 'Eksik')}</span>
           ${noteText ? `<span class="cmp-spec-pill note">📝 ${x(noteText)}</span>` : ''}
+          ${fixMetaBtn}
         </div>
         <div class="cmp-rec-date">📅 ${fmtD(p.date)}</div>
         <div class="cmp-rec-bar"><div class="cmp-rec-bfill" style="width:${w}%;background:${c}"></div></div>
@@ -7177,9 +7182,12 @@ function saveFromCompare() {
     const brand = rawBrand
       ? resolveCanonicalLabel(rawBrand, products.map(p => p.brand))
       : (uniqueBrands.size === 1 && singleExisting ? (singleExisting.brand || '') : '');
+    const inferredCmpQty = !rawWeight ? parseQuantityFromText(rawName) : null;
     const weight = rawWeight
       ? cleanLabel(rawWeight)
-      : (uniqueWeights.size === 1 && singleExisting ? (singleExisting.weight || '') : '');
+      : (inferredCmpQty ? inferredCmpQty.raw : (uniqueWeights.size === 1 && singleExisting ? (singleExisting.weight || '') : ''));
+    if (!brand) { toast('❌ Ürün eklenemedi: Marka alanı zorunludur.', 'err'); return; }
+    if (!weight) { toast('❌ Ürün eklenemedi: Ürün içeriği / adet / gramaj alanı zorunludur.', 'err'); return; }
     const category = singleExisting ? (singleExisting.category || '') : '';
     products.unshift({ id:uid(), name, brand, weight, market:mkt, price, date:today, category, note:'', img:null, createdAt:new Date().toISOString() });
     const res = save();
@@ -7812,12 +7820,15 @@ function submitProduct(e) {
   clearFormError('addProdErrorBox');
   const rawName=document.getElementById('pName').value.trim(), rawMarket=document.getElementById('pMarket').value.trim();
   const rawBrand=document.getElementById('pBrand')?document.getElementById('pBrand').value.trim():'';
-  const weight=document.getElementById('pWeight')?cleanLabel(document.getElementById('pWeight').value):'';
+  const rawWeightInput=document.getElementById('pWeight')?cleanLabel(document.getElementById('pWeight').value):'';
+  const inferredQtyFromName = !rawWeightInput ? parseQuantityFromText(rawName) : null;
+  const weight = rawWeightInput || (inferredQtyFromName ? inferredQtyFromName.raw : '');
   const price=parseFloat(document.getElementById('pPrice').value), date=document.getElementById('pDate').value;
   const cat=resolveCanonicalCategory(document.getElementById('pCat').value), note=document.getElementById('pNote').value.trim();
 
   if (!rawName) { showFormError('addProdErrorBox', '❌ Ürün eklenemedi: Ürün adı boş bırakılamaz.'); return; }
   if (!rawBrand) { showFormError('addProdErrorBox', '❌ Ürün eklenemedi: Marka alanı zorunludur.'); return; }
+  if (!weight) { showFormError('addProdErrorBox', '❌ Ürün eklenemedi: Ürün içeriği / adet / gramaj alanı zorunludur (ör: 6\'lı Rulo, 12\'li, 500 g, 1 L).'); return; }
   if (!rawMarket) { showFormError('addProdErrorBox', '❌ Ürün eklenemedi: Market adı boş bırakılamaz.'); return; }
   if (isNaN(price) || price < 0) { showFormError('addProdErrorBox', '❌ Ürün eklenemedi: Geçerli bir fiyat (0 veya büyük sayı) girin.'); return; }
   if (!date) { showFormError('addProdErrorBox', '❌ Ürün eklenemedi: Tarih seçilmedi.'); return; }
@@ -8985,8 +8996,8 @@ function openDet(id) {
         <div class="det-history-list">
           ${otherVariants.map(item => {
             const whoTag = item.isFriendProduct ? `<span class="c-owner-inline">👤 ${x(item.ownerDisplayName)}</span>` : '';
-            const itemBrand = String(item.brand || '').trim() || 'Belirtilmemiş';
-            const itemContent = getProductContentDisplay(item) || 'Belirtilmemiş';
+            const itemBrand = String(item.brand || '').trim() || 'Eksik';
+            const itemContent = getProductContentDisplay(item) || 'Eksik';
             const itemUnit = getUnitPriceInfo(item.price, item.weight, item.name);
             return `
               <div class="det-hist-item det-variant-link" onclick="openDet('${xa(item.id)}')">
@@ -9034,9 +9045,30 @@ function openDet(id) {
     ? `<div class="dl"><span>👤 Ekleyen</span><span style="font-weight:700;color:var(--ok)">🤝 ${x(p.ownerDisplayName)} <span style="font-size:11px;color:var(--txt3);font-family:monospace">(${x(p.ownerFriendId || '')})</span></span></div>`
     : `<div class="dl"><span>👤 Ekleyen</span><span style="font-weight:600;color:var(--pri-h)">Ben (${x(p.ownerDisplayName)})</span></div>`;
 
+  const curBrandClean = String(p.brand || '').trim();
+  const curWeightClean = String(p.weight || '').trim();
+  const needsMetaFix = !isFriend && (!curBrandClean || !curWeightClean);
+  const metaEditSection = isFriend ? '' : `
+    <div id="detMetaEditWrap" class="det-meta-edit" style="display:${needsMetaFix ? 'block' : 'none'}">
+      <div class="det-meta-edit-title">${needsMetaFix ? '⚠️ Eksik Marka / İçerik Bilgisini Tamamla' : '✏️ Marka &amp; İçerik Bilgilerini Düzenle'}</div>
+      <div class="det-meta-edit-grid">
+        <div>
+          <label for="detEditBrand" style="font-size:11px;color:var(--txt2);display:block;margin-bottom:3px;">Marka *</label>
+          <input type="text" id="detEditBrand" value="${xa(curBrandClean)}" placeholder="ör: Solo, Selpak…" list="brandDl" autocomplete="off" />
+        </div>
+        <div>
+          <label for="detEditWeight" style="font-size:11px;color:var(--txt2);display:block;margin-bottom:3px;">Ürün İçeriği / Adet / Gramaj *</label>
+          <input type="text" id="detEditWeight" value="${xa(curWeightClean)}" placeholder="ör: 6'lı Rulo, 12'li, 1 kg…" list="weightDl" autocomplete="off" />
+        </div>
+      </div>
+      <div id="detMetaErrorBox" class="form-err-box" role="alert" style="display:none"></div>
+      <button type="button" class="btn-pri" style="width:100%;padding:8px 12px;font-size:12.5px;" onclick="saveProductMetaUpdate('${xa(p.id)}')">✓ Marka ve İçeriği Kaydet</button>
+    </div>
+  `;
+
   const footerActions = isFriend
     ? `<div class="d-lock" style="border-color:rgba(16,185,129,0.3);color:var(--ok);">🤝 Bu ürün arkadaşınız <strong>${x(p.ownerDisplayName)}</strong> tarafından paylaşıldı (yalnızca görüntüleme).</div>`
-    : `<div class="d-lock">🔒 Bu kayıt kilitlidir — fiyat değiştirilemez.</div>
+    : `<div class="d-lock">🔒 Bu kaydın fiyatı kilitlidir — yalnızca fotoğraf, marka ve içerik güncellenebilir.</div>
        <button class="btn-del" onclick="delProduct('${p.id}')">🗑 Bu Kaydı Sil</button>`;
 
   document.getElementById('detTitle').textContent=p.name;
@@ -9045,9 +9077,10 @@ function openDet(id) {
     <div class="dp">${fmt(p.price)}<span class="tl">₺</span></div>
     ${ownerRow}
     <div class="dl"><span>🏪 Market</span><span style="display:flex;align-items:center;gap:6px"><span style="width:7px;height:7px;border-radius:50%;background:${c};display:inline-block"></span>${x(p.market)}</span></div>
-    ${p.brand?`<div class="dl"><span>🏷️ Marka</span><span style="font-weight:600;color:var(--txt)">${x(p.brand)}</span></div>`:''}
-    ${p.weight?`<div class="dl"><span>📦 İçerik / Gramaj</span><span style="font-weight:600;color:var(--cyan)">${x(p.weight)}</span></div>`:''}
+    <div class="dl"><span>🏷️ Marka</span><span style="display:inline-flex;align-items:center;gap:6px;font-weight:600;color:${curBrandClean ? 'var(--txt)' : '#fbbf24'}">${x(curBrandClean || 'Eksik')}${!isFriend ? `<button type="button" class="btn-sec" style="padding:2px 7px;font-size:10.5px;" onclick="toggleDetMetaEdit()">✏️ Düzenle</button>` : ''}</span></div>
+    <div class="dl"><span>📦 İçerik / Adet / Gramaj</span><span style="font-weight:600;color:${curWeightClean ? 'var(--cyan)' : '#fbbf24'}">${x(curWeightClean || 'Eksik')}</span></div>
     ${curUnitInfo?`<div class="dl"><span>⚖️ Birim Fiyat</span><span style="font-weight:700;color:var(--cyan)">${x(curUnitInfo.formatted)}</span></div>`:''}
+    ${metaEditSection}
     <div class="dl"><span>📅 Tarih</span><span>${fmtD(p.date)}</span></div>
     ${p.category?`<div class="dl"><span>🏷️ Kategori</span><span>${e} ${x(p.category)}</span></div>`:''}
     ${p.note?`<div class="dl"><span>📝 Not</span><span style="max-width:60%;text-align:right">${x(p.note)}</span></div>`:''}
@@ -9055,6 +9088,46 @@ function openDet(id) {
     ${cmpH}
     ${footerActions}`;
   document.getElementById('detOv').classList.add('open');
+}
+function toggleDetMetaEdit() {
+  const el = document.getElementById('detMetaEditWrap');
+  if (!el) return;
+  el.style.display = el.style.display === 'none' ? 'block' : 'none';
+}
+function saveProductMetaUpdate(id) {
+  clearFormError('detMetaErrorBox');
+  const idx = (products || []).findIndex(x => String(x.id) === String(id));
+  if (idx === -1) return;
+  const brandEl = document.getElementById('detEditBrand');
+  const weightEl = document.getElementById('detEditWeight');
+  const rawBrand = brandEl ? brandEl.value.trim() : '';
+  const rawWeight = weightEl ? cleanLabel(weightEl.value) : '';
+  if (!rawBrand) {
+    showFormError('detMetaErrorBox', '❌ Marka alanı boş bırakılamaz.');
+    return;
+  }
+  if (!rawWeight) {
+    showFormError('detMetaErrorBox', '❌ Ürün içeriği / adet / gramaj alanı boş bırakılamaz.');
+    return;
+  }
+  const prevBrand = products[idx].brand;
+  const prevWeight = products[idx].weight;
+  products[idx].brand = resolveCanonicalLabel(rawBrand, products.map(p => p.brand));
+  products[idx].weight = rawWeight;
+  const res = save();
+  if (!res.ok) {
+    products[idx].brand = prevBrand;
+    products[idx].weight = prevWeight;
+    showFormError('detMetaErrorBox', '❌ Kaydedilemedi: ' + res.reason);
+    return;
+  }
+  renderAll();
+  if (cmpCurrentName) {
+    renderCmpRecords();
+    updateVerdict();
+  }
+  openDet(id);
+  toast('✓ Marka ve içerik bilgileri kaydedildi ve buluta aktarıldı!', 'ok');
 }
 function closeDet() { document.getElementById('detOv').classList.remove('open'); }
 
@@ -10954,19 +11027,113 @@ async function initSupabase() {
   return sbInitPromise;
 }
 
+const SB_FRIENDS_BUCKET = 'sys_friendships_v1';
+const SB_PROFILES_BUCKET = 'sys_user_profiles_v1';
+const SB_PROD_META_BUCKET = 'sys_product_meta_v1';
+let _mtFriendshipsTableAvailable = null;
+const _seenFriendNotifIds = new Set();
+
+function parseProductMetaRow(row) {
+  if (!row) return null;
+  let meta = {};
+  if (row.image_url && String(row.image_url).trim().startsWith('{')) {
+    try { meta = JSON.parse(row.image_url); } catch(e) { meta = {}; }
+  }
+  const pid = String(meta.id || row.market || String(row.id || '').replace(/^pmeta:/, '')).trim();
+  if (!pid) return null;
+  return {
+    id: pid,
+    brand: String(meta.brand || '').trim(),
+    weight: String(meta.weight || '').trim(),
+    date: String(meta.date || '').trim(),
+    note: String(meta.note || '').trim()
+  };
+}
+
+function recoverProductMetaFromFinance(prod, finList) {
+  if (!prod || !Array.isArray(finList) || !finList.length) return { brand: '', weight: '' };
+  const pid = String(prod.id || '');
+  const fid = prod.financeId ? String(prod.financeId) : '';
+  const pPrice = Number(prod.price || 0);
+  const pNameNorm = normTr(prod.name || '');
+  const pMarketNorm = normTr(prod.market || '');
+  let match = null;
+  if (fid) match = finList.find(f => f && String(f.id) === fid);
+  if (!match && pid) match = finList.find(f => f && String(f.productId || '') === pid);
+  if (!match && pNameNorm) {
+    match = finList.find(f => {
+      if (!f || f.type !== 'gider') return false;
+      if (Math.abs(Number(f.amount || 0) - pPrice) > 0.01) return false;
+      const dNorm = normTr(f.desc || f.title || '');
+      if (!dNorm.includes(pNameNorm)) return false;
+      if (pMarketNorm && !dNorm.includes(pMarketNorm)) return false;
+      return /\([^)]+\)\s*$/.test(String(f.desc || f.title || '').trim());
+    });
+  }
+  if (!match) return { brand: '', weight: '' };
+  const desc = String(match.desc || match.title || '').trim();
+  const m = desc.match(/\(([^)]+)\)\s*$/);
+  if (!m || !m[1]) return { brand: '', weight: '' };
+  const inner = m[1].trim();
+  const parts = inner.split(/\s*[·•|]\s*/).map(s => s.trim()).filter(Boolean);
+  if (parts.length >= 2) {
+    return { brand: parts[0], weight: parts.slice(1).join(' ') };
+  }
+  if (parts.length === 1) {
+    const parsedQty = parseQuantityFromText(parts[0]);
+    if (parsedQty && normTr(parsedQty.raw) === normTr(parts[0])) {
+      return { brand: '', weight: parts[0] };
+    }
+    return { brand: parts[0], weight: '' };
+  }
+  return { brand: '', weight: '' };
+}
+
+async function sbPushProductMetaBatch(username, prodList) {
+  const sb = await initSupabase();
+  if (!sb || !username || !Array.isArray(prodList) || !prodList.length) return;
+  const dbUser = getDbUsername(username);
+  const metaRows = prodList
+    .filter(p => p && p.id && !/^(fr_|blk_|prof:|pmeta:|ocr:)/.test(String(p.id)))
+    .map(p => ({
+      id: 'pmeta:' + String(p.id),
+      username: SB_PROD_META_BUCKET,
+      name: dbUser,
+      market: String(p.id),
+      category: p.category || '',
+      price: 0,
+      image_url: JSON.stringify({
+        id: String(p.id),
+        brand: String(p.brand || '').trim(),
+        weight: String(p.weight || '').trim(),
+        date: String(p.date || '').trim(),
+        note: String(p.note || '').trim()
+      })
+    }));
+  if (!metaRows.length) return;
+  try {
+    await sb.from('mt_products').upsert(metaRows, { onConflict: 'id' });
+  } catch(e) {}
+}
+
 async function sbPullUserData(username) {
   if (!username) return;
   const sb = await initSupabase();
   if (!sb) return;
 
   const dbUser = getDbUsername(username);
+  const localPrevMap = new Map();
+  (Array.isArray(products) ? products : []).forEach(lp => {
+    if (lp && lp.id) localPrevMap.set(String(lp.id), lp);
+  });
 
   try {
-    const [finRes, invRes, billRes, prodRes, appRes] = await Promise.all([
+    const [finRes, invRes, billRes, prodRes, prodMetaRes, appRes] = await Promise.all([
       sb.from('mt_finance').select('*').eq('username', dbUser),
       sb.from('mt_investments').select('*').eq('username', dbUser),
       sb.from('mt_bills').select('*').eq('username', dbUser),
       sb.from('mt_products').select('*').eq('username', dbUser),
+      Promise.resolve(sb.from('mt_products').select('*').eq('username', SB_PROD_META_BUCKET).eq('name', dbUser)).catch(() => ({ data: [], error: null })),
       sb.from('mt_app_state').select('*').eq('username', dbUser).maybeSingle()
     ]);
 
@@ -11016,21 +11183,70 @@ async function sbPullUserData(username) {
       safeStorageSet(getUserScopedKey(SBK), billsData);
     }
 
+    const cloudMetaMap = new Map();
+    if (prodMetaRes && !prodMetaRes.error && Array.isArray(prodMetaRes.data)) {
+      prodMetaRes.data.forEach(mr => {
+        const parsed = parseProductMetaRow(mr);
+        if (parsed && parsed.id) cloudMetaMap.set(String(parsed.id), parsed);
+      });
+    }
+
     if (!prodRes.error && Array.isArray(prodRes.data) && prodRes.data.length > 0) {
-      const cleanProds = prodRes.data.filter(d => d && !/^(fr_|blk_|prof:|ocr:)/.test(String(d.id || '')));
+      const cleanProds = prodRes.data.filter(d => d && !/^(fr_|blk_|prof:|pmeta:|ocr:)/.test(String(d.id || '')));
       if (cleanProds.length > 0) {
-        products = cleanProds.map(d => ({
-          id: d.id,
-          name: d.name,
-          brand: d.brand || '',
-          weight: d.weight || '',
-          category: d.category,
-          price: Number(d.price),
-          market: d.market,
-          img: d.image_url
-        }));
+        const needMetaBackfill = [];
+        products = cleanProds.map(d => {
+          const pid = String(d.id);
+          const cm = cloudMetaMap.get(pid);
+          const lp = localPrevMap.get(pid);
+          let brandVal = String(d.brand || (cm && cm.brand) || (lp && lp.brand) || '').trim();
+          let weightVal = String(d.weight || (cm && cm.weight) || (lp && lp.weight) || '').trim();
+          if (!brandVal || !weightVal) {
+            const rec = recoverProductMetaFromFinance({
+              id: pid,
+              name: d.name,
+              market: d.market,
+              price: Number(d.price || 0),
+              financeId: lp && lp.financeId ? lp.financeId : null
+            }, financeData);
+            if (!brandVal && rec.brand) brandVal = rec.brand;
+            if (!weightVal && rec.weight) weightVal = rec.weight;
+          }
+          if (!weightVal) {
+            const qtyFromName = parseQuantityFromText(d.name || '');
+            if (qtyFromName) weightVal = qtyFromName.raw;
+          }
+          const dateVal = String(d.date || (cm && cm.date) || (lp && lp.date) || (d.created_at ? String(d.created_at).slice(0, 10) : new Date().toISOString().split('T')[0])).trim();
+          const noteVal = String(d.note || (cm && cm.note) || (lp && lp.note) || '').trim();
+          const mergedProd = {
+            id: d.id,
+            name: d.name,
+            brand: brandVal,
+            weight: weightVal,
+            category: d.category,
+            price: Number(d.price),
+            market: d.market,
+            date: dateVal,
+            note: noteVal,
+            img: d.image_url || (lp && lp.img) || null,
+            paymentMethod: lp && lp.paymentMethod ? lp.paymentMethod : undefined,
+            financeId: lp && lp.financeId ? lp.financeId : null,
+            createdAt: (lp && lp.createdAt) || d.created_at || new Date().toISOString()
+          };
+          const cmBrand = cm ? String(cm.brand || '').trim() : '';
+          const cmWeight = cm ? String(cm.weight || '').trim() : '';
+          const cmDate = cm ? String(cm.date || '').trim() : '';
+          const cmNote = cm ? String(cm.note || '').trim() : '';
+          if ((brandVal && brandVal !== cmBrand) || (weightVal && weightVal !== cmWeight) || (dateVal && !cmDate && (brandVal || weightVal || noteVal)) || (noteVal && noteVal !== cmNote)) {
+            needMetaBackfill.push(mergedProd);
+          }
+          return mergedProd;
+        });
         normalizeProductsCaseInPlace();
         safeStorageSet(getUserScopedKey(SK), products);
+        if (needMetaBackfill.length > 0) {
+          sbPushProductMetaBatch(username, needMetaBackfill);
+        }
       }
     }
 
@@ -11054,14 +11270,13 @@ async function sbPullUserData(username) {
     if (typeof renderInvest === 'function') renderInvest();
     if (typeof renderBills === 'function') renderBills();
     if (typeof renderAll === 'function') renderAll();
+    if (typeof cmpCurrentName !== 'undefined' && cmpCurrentName && typeof renderCmpRecords === 'function') {
+      renderCmpRecords();
+      if (typeof updateVerdict === 'function') updateVerdict();
+    }
     if (typeof updateHomeSummary === 'function') updateHomeSummary();
   } catch(e) {}
 }
-
-const SB_FRIENDS_BUCKET = 'sys_friendships_v1';
-const SB_PROFILES_BUCKET = 'sys_user_profiles_v1';
-let _mtFriendshipsTableAvailable = null;
-const _seenFriendNotifIds = new Set();
 
 function isTableMissingError(err) {
   if (!err) return false;
@@ -11377,12 +11592,22 @@ async function sbPullFriendProducts() {
   if (!sb || !accepted.length) return;
   try {
     const dbNames = accepted.map(fr => getDbUsername(fr.username));
-    const { data, error } = await sb.from('mt_products').select('*').in('username', dbNames);
-    if (error || !Array.isArray(data)) return;
+    const [prodRes, metaRes] = await Promise.all([
+      sb.from('mt_products').select('*').in('username', dbNames),
+      Promise.resolve(sb.from('mt_products').select('*').eq('username', SB_PROD_META_BUCKET).in('name', dbNames)).catch(() => ({ data: [], error: null }))
+    ]);
+    if (!prodRes || prodRes.error || !Array.isArray(prodRes.data)) return;
+    const cloudMetaMap = new Map();
+    if (metaRes && !metaRes.error && Array.isArray(metaRes.data)) {
+      metaRes.data.forEach(mr => {
+        const parsed = parseProductMetaRow(mr);
+        if (parsed && parsed.id) cloudMetaMap.set(String(parsed.id), parsed);
+      });
+    }
     const mergedMap = new Map();
     friendProducts.forEach(p => mergedMap.set(String(p.id), p));
-    data.forEach(d => {
-      if (!d || !d.name || /^(fr_|blk_|prof:|ocr:)/.test(String(d.id || ''))) return;
+    prodRes.data.forEach(d => {
+      if (!d || !d.name || /^(fr_|blk_|prof:|pmeta:|ocr:)/.test(String(d.id || ''))) return;
       const cleanOwner = isLocalEnv()
         ? normalizeFriendUsername(d.username)
         : normalizeFriendUsername(String(d.username || '').replace(/^local_/, ''));
@@ -11390,17 +11615,25 @@ async function sbPullFriendProducts() {
       if (!fr) return;
       const pid = String(d.id);
       const compositeId = `frprod_${fr.username}_${pid}`;
+      const prevCached = mergedMap.get(compositeId);
+      const cm = cloudMetaMap.get(pid);
+      let brandVal = String(d.brand || (cm && cm.brand) || (prevCached && prevCached.brand) || '').trim();
+      let weightVal = String(d.weight || (cm && cm.weight) || (prevCached && prevCached.weight) || '').trim();
+      if (!weightVal) {
+        const qtyFromName = parseQuantityFromText(d.name || '');
+        if (qtyFromName) weightVal = qtyFromName.raw;
+      }
       mergedMap.set(compositeId, {
         id: compositeId,
         originalId: pid,
         name: formatTrLabel(d.name),
-        brand: formatTrLabel(d.brand || ''),
-        weight: cleanLabel(d.weight || ''),
+        brand: formatTrLabel(brandVal),
+        weight: cleanLabel(weightVal),
         category: resolveCanonicalCategory(d.category || ''),
         price: Number(d.price || 0),
         market: formatTrLabel(d.market || ''),
-        date: d.date || (d.created_at ? String(d.created_at).slice(0, 10) : new Date().toISOString().split('T')[0]),
-        note: d.note || '',
+        date: d.date || (cm && cm.date) || (prevCached && prevCached.date) || (d.created_at ? String(d.created_at).slice(0, 10) : new Date().toISOString().split('T')[0]),
+        note: d.note || (cm && cm.note) || (prevCached && prevCached.note) || '',
         img: d.image_url || null,
         createdAt: d.created_at || new Date().toISOString(),
         isFriendProduct: true,
@@ -11411,6 +11644,10 @@ async function sbPullFriendProducts() {
     });
     friendProducts = Array.from(mergedMap.values());
     if (typeof renderAll === 'function') renderAll();
+    if (typeof cmpCurrentName !== 'undefined' && cmpCurrentName && typeof renderCmpRecords === 'function') {
+      renderCmpRecords();
+      if (typeof updateVerdict === 'function') updateVerdict();
+    }
   } catch(e) {}
 }
 
@@ -11486,11 +11723,12 @@ async function sbPushExistingProducts(username) {
   });
   try {
     const { error } = await sb.from('mt_products').upsert(rows);
-    if (error && error.message && (error.message.includes('brand') || error.message.includes('weight'))) {
+    if (error && (String(error.code || '').toUpperCase() === 'PGRST204' || (error.message && /brand|weight|column/i.test(error.message)))) {
       const fallbackRows = rows.map(({ brand, weight, ...rest }) => rest);
       await sb.from('mt_products').upsert(fallbackRows);
     }
   } catch(e) {}
+  await sbPushProductMetaBatch(username, products);
 }
 
 async function sbSyncUserToCloud(user) {
@@ -11663,6 +11901,7 @@ async function adminPurgeTestAccounts() {
         sb.from('mt_users').delete().like('username', 'local_%'),
         sb.from('mt_finance').delete().like('username', 'local_%'),
         sb.from('mt_products').delete().like('username', 'local_%'),
+        sb.from('mt_products').delete().eq('username', SB_PROD_META_BUCKET).like('name', 'local_%'),
         sb.from('mt_bills').delete().like('username', 'local_%'),
         sb.from('mt_investments').delete().like('username', 'local_%'),
         sb.from('mt_login_logs').delete().like('username', 'local_%'),
@@ -11687,6 +11926,8 @@ async function sbDeleteUserFromCloud(username) {
       sb.from('mt_investments').delete().eq('username', dbUser),
       sb.from('mt_bills').delete().eq('username', dbUser),
       sb.from('mt_products').delete().eq('username', dbUser),
+      sb.from('mt_products').delete().eq('username', SB_PROD_META_BUCKET).eq('name', dbUser),
+      sb.from('mt_products').delete().eq('id', 'prof:' + dbUser),
       sb.from('mt_app_state').delete().eq('username', dbUser),
       sb.from('mt_app_state').delete().eq('username', 'session:' + dbUser)
     ]);
@@ -11840,7 +12081,10 @@ async function sbDeleteProductItem(id) {
   const sb = await initSupabase();
   if (!sb || !id) return;
   try {
-    await sb.from('mt_products').delete().eq('id', String(id));
+    await Promise.all([
+      sb.from('mt_products').delete().eq('id', String(id)),
+      sb.from('mt_products').delete().eq('id', 'pmeta:' + String(id))
+    ]);
   } catch(e) {}
 }
 
