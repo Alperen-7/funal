@@ -5860,46 +5860,96 @@ function renderFriendsSettingsUI() {
   }
 }
 
+const FR_PROD_CACHE_KEY = 'mt_friend_products_cache_v1';
+
+function saveFriendProductsCache() {
+  try {
+    const active = localStorage.getItem(AUTH_KEY);
+    if (!active) return;
+    const slim = (friendProducts || []).map(p => {
+      const copy = { ...p };
+      delete copy.financeId;
+      delete copy.paymentMethod;
+      return copy;
+    });
+    safeStorageSet(getUserScopedKey(FR_PROD_CACHE_KEY), slim);
+  } catch(e) {}
+}
+
 function loadFriendProducts() {
   const accepted = getAcceptedFriends();
   if (!accepted.length) {
     friendProducts = [];
+    saveFriendProductsCache();
     return;
   }
+
+  let cachedCloud = [];
+  try {
+    const rawCache = localStorage.getItem(getUserScopedKey(FR_PROD_CACHE_KEY));
+    const parsedCache = JSON.parse(rawCache);
+    if (Array.isArray(parsedCache)) cachedCloud = parsedCache;
+  } catch(e) { cachedCloud = []; }
+
   const merged = [];
   const seenIds = new Set();
   accepted.forEach(fr => {
+    const frNorm = normalizeFriendUsername(fr.username);
     const key = getUserScopedKeyFor(SK, fr.username);
-    let rawList = [];
-    try {
-      rawList = JSON.parse(localStorage.getItem(key)) || [];
-    } catch(e) { rawList = []; }
-    if (!Array.isArray(rawList)) rawList = [];
-    rawList.forEach(p => {
-      if (!p || !p.name) return;
-      const pid = String(p.id || uid());
-      const compositeId = `frprod_${fr.username}_${pid}`;
-      if (seenIds.has(compositeId)) return;
-      seenIds.add(compositeId);
-      merged.push({
-        id: compositeId,
-        originalId: pid,
-        name: formatTrLabel(p.name),
-        market: formatTrLabel(p.market || ''),
-        brand: formatTrLabel(p.brand || ''),
-        weight: cleanLabel(p.weight || ''),
-        category: resolveCanonicalCategory(p.category || ''),
-        price: Number(p.price || 0),
-        date: p.date || '',
-        note: p.note || '',
-        img: p.img || null,
-        createdAt: p.createdAt || '',
-        isFriendProduct: true,
-        ownerUsername: fr.username,
-        ownerDisplayName: fr.displayName,
-        ownerFriendId: fr.friendId
+    const rawLocalStr = localStorage.getItem(key);
+    let rawList = null;
+    if (rawLocalStr !== null && rawLocalStr !== undefined) {
+      try {
+        const parsed = JSON.parse(rawLocalStr);
+        if (Array.isArray(parsed)) rawList = parsed;
+      } catch(e) {}
+    }
+
+    if (rawList !== null) {
+      rawList.forEach(p => {
+        if (!p || !p.name) return;
+        const pid = String(p.id || uid());
+        const compositeId = `frprod_${fr.username}_${pid}`;
+        if (seenIds.has(compositeId)) return;
+        seenIds.add(compositeId);
+        merged.push({
+          id: compositeId,
+          originalId: pid,
+          name: formatTrLabel(p.name),
+          market: formatTrLabel(p.market || ''),
+          brand: formatTrLabel(p.brand || ''),
+          weight: cleanLabel(p.weight || ''),
+          category: resolveCanonicalCategory(p.category || ''),
+          price: Number(p.price || 0),
+          date: p.date || '',
+          note: p.note || '',
+          img: p.img || null,
+          createdAt: p.createdAt || '',
+          isFriendProduct: true,
+          ownerUsername: fr.username,
+          ownerDisplayName: fr.displayName,
+          ownerFriendId: fr.friendId
+        });
       });
-    });
+    } else {
+      cachedCloud.forEach(cp => {
+        if (!cp || !cp.name) return;
+        if (normalizeFriendUsername(cp.ownerUsername) !== frNorm) return;
+        const pid = String(cp.originalId || cp.id || uid());
+        const compositeId = String(cp.id || `frprod_${fr.username}_${pid}`);
+        if (seenIds.has(compositeId)) return;
+        seenIds.add(compositeId);
+        merged.push({
+          ...cp,
+          id: compositeId,
+          originalId: pid,
+          isFriendProduct: true,
+          ownerUsername: fr.username,
+          ownerDisplayName: fr.displayName,
+          ownerFriendId: fr.friendId
+        });
+      });
+    }
   });
   friendProducts = merged;
 }
@@ -9627,11 +9677,18 @@ function goApp(app) {
   document.getElementById('hdrInvAct').style.display  = app === 'invest'  ? 'flex' : 'none';
 
   if (app === 'market') {
+    loadFriendships();
+    loadFriendProducts();
     renderAll();
     document.querySelectorAll('#sec-market .tab').forEach(t => t.classList.remove('active'));
     document.getElementById('tab-list').classList.add('active');
     document.querySelectorAll('#hdrMktNav .nav-btn').forEach(b => b.classList.remove('active'));
     document.getElementById('nav-list').classList.add('active');
+    if (typeof sbSyncFriendships === 'function') {
+      sbSyncFriendships({ notifyNew: false });
+    } else if (typeof sbPullFriendProducts === 'function') {
+      sbPullFriendProducts();
+    }
   }
   if (app === 'finance') {
     loadFinance();
@@ -9652,6 +9709,7 @@ function switchTab(t) {
   if (te) te.classList.add('active');
   const ne = document.getElementById('nav-' + t);
   if (ne) ne.classList.add('active');
+  if (t === 'list')    renderAll();
   if (t === 'stats')   renderStats();
   if (t === 'compare') initCompare();
 }
@@ -11512,10 +11570,16 @@ async function sbPullUserData(username) {
         if (typeof updateAdminBackupStatus === 'function') updateAdminBackupStatus();
       }
     }
+  } catch(e) {}
 
-    if (typeof sbSyncFriendships === 'function') await sbSyncFriendships({ notifyNew: true });
+  try {
+    if (typeof sbSyncFriendships === 'function') await sbSyncFriendships({ notifyNew: true, skipFriendProducts: true });
+  } catch(e) {}
+  try {
     if (typeof sbPullFriendProducts === 'function') await sbPullFriendProducts();
+  } catch(e) {}
 
+  try {
     if (typeof renderFinDash === 'function' && currentFinTab === 'dash') renderFinDash();
     if (typeof renderFinTrans === 'function' && currentFinTab === 'trans') renderFinTrans();
     if (typeof renderInvest === 'function') renderInvest();
@@ -11834,73 +11898,118 @@ async function sbSyncFriendships(opts) {
     if (settingsOv && settingsOv.classList && settingsOv.classList.contains('open')) {
       renderFriendsSettingsUI();
     }
+
+    if (!(opts && opts.skipFriendProducts) && typeof sbPullFriendProducts === 'function') {
+      await sbPullFriendProducts();
+    }
   } catch(e) {}
 }
 
+let _isPullingFriendProducts = false;
 async function sbPullFriendProducts() {
   loadFriendProducts();
   const sb = await initSupabase();
   const accepted = getAcceptedFriends();
-  if (!sb || !accepted.length) return;
+  if (!sb || !accepted.length) {
+    if (typeof renderAll === 'function') renderAll();
+    return;
+  }
+  if (_isPullingFriendProducts) return;
+  _isPullingFriendProducts = true;
   try {
-    const dbNames = accepted.map(fr => getDbUsername(fr.username));
-    const [prodRes, metaRes] = await Promise.all([
-      sb.from('mt_products').select('*').in('username', dbNames),
-      Promise.resolve(sb.from('mt_products').select('*').eq('username', SB_PROD_META_BUCKET).in('name', dbNames)).catch(() => ({ data: [], error: null }))
-    ]);
-    if (!prodRes || prodRes.error || !Array.isArray(prodRes.data)) return;
-    const cloudMetaMap = new Map();
-    if (metaRes && !metaRes.error && Array.isArray(metaRes.data)) {
-      metaRes.data.forEach(mr => {
-        const parsed = parseProductMetaRow(mr);
-        if (parsed && parsed.id) cloudMetaMap.set(String(parsed.id), parsed);
-      });
-    }
-    const mergedMap = new Map();
-    friendProducts.forEach(p => mergedMap.set(String(p.id), p));
-    prodRes.data.forEach(d => {
-      if (!d || !d.name || /^(fr_|blk_|prof:|pmeta:|ocr:)/.test(String(d.id || ''))) return;
-      const cleanOwner = isLocalEnv()
-        ? normalizeFriendUsername(d.username)
-        : normalizeFriendUsername(String(d.username || '').replace(/^local_/, ''));
-      const fr = accepted.find(a => a.username === cleanOwner);
-      if (!fr) return;
-      const pid = String(d.id);
-      const compositeId = `frprod_${fr.username}_${pid}`;
-      const prevCached = mergedMap.get(compositeId);
-      const cm = cloudMetaMap.get(pid);
-      let brandVal = String(d.brand || (cm && cm.brand) || (prevCached && prevCached.brand) || '').trim();
-      let weightVal = String(d.weight || (cm && cm.weight) || (prevCached && prevCached.weight) || '').trim();
-      if (!weightVal) {
-        const qtyFromName = parseQuantityFromText(d.name || '');
-        if (qtyFromName) weightVal = qtyFromName.raw;
+    const prevByCompositeId = new Map();
+    (friendProducts || []).forEach(p => {
+      if (p && p.id) prevByCompositeId.set(String(p.id), p);
+    });
+
+    const perFriendResults = await Promise.all(accepted.map(async fr => {
+      const dbName = getDbUsername(fr.username);
+      try {
+        const [prodRes, metaRes] = await Promise.all([
+          sb.from('mt_products').select('*').eq('username', dbName),
+          Promise.resolve(sb.from('mt_products').select('*').eq('username', SB_PROD_META_BUCKET).eq('name', dbName)).catch(() => ({ data: [], error: null }))
+        ]);
+        return { fr, prodRes, metaRes };
+      } catch(err) {
+        return { fr, prodRes: { data: null, error: err }, metaRes: { data: [], error: null } };
       }
-      mergedMap.set(compositeId, {
-        id: compositeId,
-        originalId: pid,
-        name: formatTrLabel(d.name),
-        brand: formatTrLabel(brandVal),
-        weight: cleanLabel(weightVal),
-        category: resolveCanonicalCategory(d.category || ''),
-        price: Number(d.price || 0),
-        market: formatTrLabel(d.market || ''),
-        date: d.date || (cm && cm.date) || (prevCached && prevCached.date) || (d.created_at ? String(d.created_at).slice(0, 10) : new Date().toISOString().split('T')[0]),
-        note: d.note || (cm && cm.note) || (prevCached && prevCached.note) || '',
-        img: d.image_url || null,
-        createdAt: d.created_at || new Date().toISOString(),
-        isFriendProduct: true,
-        ownerUsername: fr.username,
-        ownerDisplayName: fr.displayName,
-        ownerFriendId: fr.friendId
+    }));
+
+    const nextList = [];
+    const seenIds = new Set();
+
+    perFriendResults.forEach(({ fr, prodRes, metaRes }) => {
+      const frNorm = normalizeFriendUsername(fr.username);
+      if (!prodRes || prodRes.error || !Array.isArray(prodRes.data)) {
+        (friendProducts || []).forEach(p => {
+          if (p && normalizeFriendUsername(p.ownerUsername) === frNorm && !seenIds.has(String(p.id))) {
+            seenIds.add(String(p.id));
+            nextList.push(p);
+          }
+        });
+        return;
+      }
+
+      const cloudMetaMap = new Map();
+      if (metaRes && !metaRes.error && Array.isArray(metaRes.data)) {
+        metaRes.data.forEach(mr => {
+          const parsed = parseProductMetaRow(mr);
+          if (parsed && parsed.id) cloudMetaMap.set(String(parsed.id), parsed);
+        });
+      }
+
+      prodRes.data.forEach(d => {
+        if (!d || !d.name || /^(fr_|blk_|prof:|pmeta:|ocr:)/.test(String(d.id || ''))) return;
+        const cleanOwner = normalizeFriendUsername(stripDbLocalPrefix(d.username));
+        if (cleanOwner !== frNorm) return;
+        const pid = String(d.id);
+        const compositeId = `frprod_${fr.username}_${pid}`;
+        if (seenIds.has(compositeId)) return;
+        seenIds.add(compositeId);
+        const prevCached = prevByCompositeId.get(compositeId);
+        const cm = cloudMetaMap.get(pid);
+        let brandVal = String(d.brand || (cm && cm.brand) || (prevCached && prevCached.brand) || '').trim();
+        let weightVal = String(d.weight || (cm && cm.weight) || (prevCached && prevCached.weight) || '').trim();
+        if (!weightVal) {
+          const qtyFromName = parseQuantityFromText(d.name || '');
+          if (qtyFromName) weightVal = qtyFromName.raw;
+        }
+        nextList.push({
+          id: compositeId,
+          originalId: pid,
+          name: formatTrLabel(d.name),
+          brand: formatTrLabel(brandVal),
+          weight: cleanLabel(weightVal),
+          category: resolveCanonicalCategory(d.category || ''),
+          price: Number(d.price || 0),
+          market: formatTrLabel(d.market || ''),
+          date: d.date || (cm && cm.date) || (prevCached && prevCached.date) || (d.created_at ? String(d.created_at).slice(0, 10) : new Date().toISOString().split('T')[0]),
+          note: d.note || (cm && cm.note) || (prevCached && prevCached.note) || '',
+          img: d.image_url || null,
+          createdAt: d.created_at || new Date().toISOString(),
+          isFriendProduct: true,
+          ownerUsername: fr.username,
+          ownerDisplayName: fr.displayName,
+          ownerFriendId: fr.friendId
+        });
       });
     });
-    friendProducts = Array.from(mergedMap.values());
+
+    friendProducts = nextList;
+    saveFriendProductsCache();
+    if (typeof buildColors === 'function') buildColors();
     if (typeof renderAll === 'function') renderAll();
     if (typeof cmpCurrentName !== 'undefined' && cmpCurrentName && typeof renderCmpRecords === 'function') {
       renderCmpRecords();
       if (typeof updateVerdict === 'function') updateVerdict();
     }
-  } catch(e) {}
+    const settingsOv = document.getElementById('userSettingsOv');
+    if (settingsOv && settingsOv.classList && settingsOv.classList.contains('open') && typeof renderFriendsSettingsUI === 'function') {
+      renderFriendsSettingsUI();
+    }
+  } catch(e) {} finally {
+    _isPullingFriendProducts = false;
+  }
 }
 
 async function sbPushExistingFinance(username) {
