@@ -382,13 +382,19 @@
         <div class="cmp-panel">
           <div class="cmp-panel-title"><span class="dot" style="background:#22d3ee"></span> Şu An Gördüğüm</div>
           <div class="cmp-fg"><label>Ürün Adı</label><input type="text" id="cmpName" readonly style="opacity:.7;cursor:default" /></div>
+          <div class="cmp-fg-row">
+            <div class="cmp-fg"><label for="cmpBrand">Marka</label><input type="text" id="cmpBrand" placeholder="ör: Solo, Selpak…" list="cmpBrandDl" autocomplete="off" oninput="onCmpCriteriaChange()" /><datalist id="cmpBrandDl"></datalist></div>
+            <div class="cmp-fg"><label for="cmpWeight">İçerik / Adet / Gramaj</label><input type="text" id="cmpWeight" placeholder="ör: 6'lı Rulo, 12'li, 1 kg…" list="cmpWeightDl" autocomplete="off" oninput="onCmpCriteriaChange()" /><datalist id="cmpWeightDl"></datalist></div>
+          </div>
           <div class="cmp-fg"><label>Market *</label><input type="text" id="cmpMkt" placeholder="ör: Migros, Carrefour…" list="cmpMktDl" oninput="updateVerdict()" /><datalist id="cmpMktDl"></datalist></div>
           <div class="cmp-fg"><label>Fiyat (₺) *</label><div class="cmp-price-wrap"><span class="cmp-price-sym">₺</span><input type="number" id="cmpPrice" placeholder="0,00" step="0.01" min="0" oninput="updateVerdict()" /></div></div>
           <div id="verdictBox" style="display:none"></div>
           <button class="btn-cmp-add" onclick="saveFromCompare()">+ Bunu da Kaydet</button>
         </div>
         <div class="cmp-panel">
-          <div class="cmp-panel-title"><span class="dot" style="background:#7c6af7"></span> Kayıtlı Fiyatlar</div>
+          <div class="cmp-panel-title"><span class="dot" style="background:#7c6af7"></span> Kayıtlı Fiyatlar &amp; Ürün Detayları</div>
+          <div id="cmpVariantFilters" class="cmp-variant-filters" style="display:none"></div>
+          <div id="cmpNotice" class="cmp-notice" style="display:none"></div>
           <div id="cmpRecords"><div class="cmp-empty"><div class="ei">💾</div><p>Bu ürün için kayıtlı fiyat yok.</p></div></div>
         </div>
       </div>
@@ -6534,20 +6540,24 @@ function updateMktDl() {
   });
 }
 function updateBrandDl() {
-  const dl = document.getElementById('brandDl');
-  if (!dl) return;
-  dl.innerHTML = '';
   const brands = dedupeTrLabels(getVisibleMarketProducts().map(p => p.brand));
-  brands.forEach(b => { const o = document.createElement('option'); o.value = b; dl.appendChild(o); });
+  ['brandDl', 'cmpBrandDl'].forEach(id => {
+    const dl = document.getElementById(id);
+    if (!dl) return;
+    dl.innerHTML = '';
+    brands.forEach(b => { const o = document.createElement('option'); o.value = b; dl.appendChild(o); });
+  });
 }
 function updateWeightDl() {
-  const dl = document.getElementById('weightDl');
-  if (!dl) return;
-  dl.innerHTML = '';
-  const defaults = ['100 g', '200 g', '250 g', '500 g', '750 g', '1 kg', '200 ml', '500 ml', '1 L', '1.5 L'];
+  const defaults = ['100 g', '200 g', '250 g', '500 g', '750 g', '1 kg', '200 ml', '500 ml', '1 L', '1.5 L', "2'li", "4'lü", "6'lı", "8'li", "12'li", "16'lı", "24'lü", '6 Rulo', '12 Rulo'];
   const saved = getVisibleMarketProducts().map(p => (p.weight || '').trim()).filter(Boolean);
   const all = dedupeTrLabels([...saved, ...defaults], false);
-  all.forEach(w => { const o = document.createElement('option'); o.value = w; dl.appendChild(o); });
+  ['weightDl', 'cmpWeightDl'].forEach(id => {
+    const dl = document.getElementById(id);
+    if (!dl) return;
+    dl.innerHTML = '';
+    all.forEach(w => { const o = document.createElement('option'); o.value = w; dl.appendChild(o); });
+  });
 }
 
 let _filterDebounceTimer = null;
@@ -6591,9 +6601,145 @@ function applyFilters() {
   renderGrid(list, allVisible, hasFriends);
 }
 
+function parseQuantityFromText(rawText) {
+  const raw = String(rawText || '').trim();
+  if (!raw) return null;
+  const s = raw.toLocaleLowerCase('tr-TR').replace(/,/g, '.');
+
+  const multiUnitRe = /(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)\s*(kg|kilo|kilogram|gr|gram|g|ml|cc|cl|lt|litre|liter|l|rulo|adet|ad\.?|paket|pkt|yaprak|tane|kapsül|tablet|poşet|çift|['’]?(?:li|lı|lu|lü))(?![a-zçğıöşü])/i;
+  const mm = s.match(multiUnitRe);
+  if (mm) {
+    const mult = parseFloat(mm[1]);
+    const val = parseFloat(mm[2]);
+    const unit = mm[3].replace(/['’.]/g, '').toLowerCase();
+    const total = mult * val;
+    if (isFinite(total) && total > 0) {
+      if (unit === 'kg' || unit === 'kilo' || unit === 'kilogram') {
+        return { dimension: 'mass', baseAmount: total, displayUnit: 'kg', canonicalKey: 'mass_' + Number(total.toFixed(4)), raw };
+      }
+      if (unit === 'g' || unit === 'gr' || unit === 'gram') {
+        const kg = total / 1000;
+        return { dimension: 'mass', baseAmount: kg, displayUnit: 'kg', canonicalKey: 'mass_' + Number(kg.toFixed(4)), raw };
+      }
+      if (unit === 'l' || unit === 'lt' || unit === 'litre' || unit === 'liter') {
+        return { dimension: 'volume', baseAmount: total, displayUnit: 'L', canonicalKey: 'vol_' + Number(total.toFixed(4)), raw };
+      }
+      if (unit === 'ml' || unit === 'cc') {
+        const lt = total / 1000;
+        return { dimension: 'volume', baseAmount: lt, displayUnit: 'L', canonicalKey: 'vol_' + Number(lt.toFixed(4)), raw };
+      }
+      if (unit === 'cl') {
+        const lt = total / 100;
+        return { dimension: 'volume', baseAmount: lt, displayUnit: 'L', canonicalKey: 'vol_' + Number(lt.toFixed(4)), raw };
+      }
+      const disp = /rulo/i.test(s) ? 'rulo' : (/yaprak/i.test(s) ? 'yaprak' : 'adet');
+      return { dimension: 'count', baseAmount: total, displayUnit: disp, canonicalKey: 'count_' + Number(total.toFixed(4)), raw };
+    }
+  }
+
+  const massRe = /(\d+(?:\.\d+)?)\s*(kg|kilo|kilogram|gr|gram|g)(?![a-zçğıöşü])/i;
+  const massM = s.match(massRe);
+  if (massM) {
+    const val = parseFloat(massM[1]);
+    const u = massM[2].toLowerCase();
+    if (isFinite(val) && val > 0) {
+      const kg = (u === 'kg' || u === 'kilo' || u === 'kilogram') ? val : (val / 1000);
+      return { dimension: 'mass', baseAmount: kg, displayUnit: 'kg', canonicalKey: 'mass_' + Number(kg.toFixed(4)), raw: massM[0].trim() };
+    }
+  }
+
+  const volRe = /(\d+(?:\.\d+)?)\s*(ml|cc|cl|lt|litre|liter|l)(?![a-zçğıöşü])/i;
+  const volM = s.match(volRe);
+  if (volM) {
+    const val = parseFloat(volM[1]);
+    const u = volM[2].toLowerCase();
+    if (isFinite(val) && val > 0) {
+      let lt = val;
+      if (u === 'ml' || u === 'cc') lt = val / 1000;
+      else if (u === 'cl') lt = val / 100;
+      return { dimension: 'volume', baseAmount: lt, displayUnit: 'L', canonicalKey: 'vol_' + Number(lt.toFixed(4)), raw: volM[0].trim() };
+    }
+  }
+
+  const countRe = /(\d+(?:\.\d+)?)\s*(?:['’]?\s*(?:li|lı|lu|lü)(?![a-zçğıöşü])|(?:rulo|adet|ad\.?|paket|pkt|yaprak|tane|kapsül|tablet|poşet|çift)(?![a-zçğıöşü]))/i;
+  const countM = s.match(countRe);
+  if (countM) {
+    const val = parseFloat(countM[1]);
+    if (isFinite(val) && val > 0) {
+      const disp = /rulo/i.test(s) ? 'rulo' : (/yaprak/i.test(s) ? 'yaprak' : 'adet');
+      return { dimension: 'count', baseAmount: val, displayUnit: disp, canonicalKey: 'count_' + Number(val.toFixed(4)), raw: countM[0].trim() };
+    }
+  }
+
+  const multiOnlyRe = /(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)/;
+  const mo = s.match(multiOnlyRe);
+  if (mo) {
+    const total = parseFloat(mo[1]) * parseFloat(mo[2]);
+    if (isFinite(total) && total > 0) {
+      const disp = /rulo/i.test(s) ? 'rulo' : 'adet';
+      return { dimension: 'count', baseAmount: total, displayUnit: disp, canonicalKey: 'count_' + Number(total.toFixed(4)), raw: mo[0].trim() };
+    }
+  }
+
+  return null;
+}
+
+function parseProductQuantity(weight, fallbackName) {
+  const fromWeight = parseQuantityFromText(weight);
+  if (fromWeight) return fromWeight;
+  return parseQuantityFromText(fallbackName);
+}
+
+function getUnitPriceInfo(price, weight, fallbackName) {
+  const p = Number(price);
+  if (!isFinite(p) || p <= 0) return null;
+  const q = parseProductQuantity(weight, fallbackName);
+  if (!q || !q.baseAmount || q.baseAmount <= 0) return null;
+  const unitPrice = p / q.baseAmount;
+  if (!isFinite(unitPrice) || unitPrice <= 0) return null;
+  return {
+    unitPrice,
+    displayUnit: q.displayUnit,
+    dimension: q.dimension,
+    baseAmount: q.baseAmount,
+    canonicalKey: q.canonicalKey,
+    formatted: `${fmt(unitPrice)} ₺/${q.displayUnit}`
+  };
+}
+
+function getProductContentDisplay(p) {
+  if (!p) return '';
+  const w = String(p.weight || '').trim();
+  if (w) return w;
+  const parsed = parseQuantityFromText(p.name);
+  return parsed ? parsed.raw : '';
+}
+
+function getProductVariantKey(p) {
+  if (!p) return '';
+  const nameK = normTr(p.name);
+  const brandK = normTr(p.brand);
+  const parsed = parseProductQuantity(p.weight, p.name);
+  const weightK = parsed ? parsed.canonicalKey : normTr(p.weight);
+  return `${nameK}|${brandK}|${weightK}`;
+}
+
+function getProductVariantLabel(p) {
+  if (!p) return '';
+  const brandTxt = String(p.brand || '').trim() || 'Markasız';
+  const contentTxt = getProductContentDisplay(p) || 'İçerik yok';
+  return `${brandTxt} · ${contentTxt}`;
+}
+
 function buildPriceMap(sourceList) {
   const m={};
-  (sourceList || getVisibleMarketProducts()).forEach(p=>{ const k=normTr(p.name); if(!m[k])m[k]={min:Infinity,max:-Infinity,cnt:0}; if(+p.price<m[k].min)m[k].min=+p.price; if(+p.price>m[k].max)m[k].max=+p.price; m[k].cnt++; });
+  (sourceList || getVisibleMarketProducts()).forEach(p=>{
+    const k = getProductVariantKey(p);
+    if(!m[k]) m[k]={min:Infinity,max:-Infinity,cnt:0};
+    if(+p.price<m[k].min) m[k].min=+p.price;
+    if(+p.price>m[k].max) m[k].max=+p.price;
+    m[k].cnt++;
+  });
   return m;
 }
 
@@ -6608,10 +6754,10 @@ function renderGrid(list, cachedVisible, cachedHasFriends) {
   }
   const hasFriends = cachedHasFriends !== undefined ? cachedHasFriends : (getAcceptedFriends().length > 0 || friendProducts.length > 0);
   const pm = {};
-  const byNameMap = new Map();
+  const byVariantMap = new Map();
   for (let i = 0; i < allVisible.length; i++) {
     const item = allVisible[i];
-    const k = normTr(item.name);
+    const k = getProductVariantKey(item);
     const pr = +item.price;
     if (!pm[k]) pm[k] = { min: pr, max: pr, cnt: 1 };
     else {
@@ -6619,23 +6765,24 @@ function renderGrid(list, cachedVisible, cachedHasFriends) {
       if (pr > pm[k].max) pm[k].max = pr;
       pm[k].cnt++;
     }
-    let grp = byNameMap.get(k);
-    if (!grp) { grp = []; byNameMap.set(k, grp); }
+    let grp = byVariantMap.get(k);
+    if (!grp) { grp = []; byVariantMap.set(k, grp); }
     grp.push(item);
   }
-  byNameMap.forEach(grp => {
+  byVariantMap.forEach(grp => {
     if (grp.length > 1) {
       grp.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0));
     }
   });
 
   grid.innerHTML = list.map(p => {
-    const k = normTr(p.name), pm_ = pm[k];
+    const k = getProductVariantKey(p), pm_ = pm[k];
     const multi = pm_ && pm_.cnt > 1;
-    const badge = multi && +p.price <= pm_.min ? '<div class="pb pb-cheap">✓ En Ucuz</div>' : (multi && +p.price >= pm_.max ? '<div class="pb pb-exp">↑ En Pahalı</div>' : '');
+    const badge = multi && +p.price <= pm_.min && pm_.min < pm_.max ? '<div class="pb pb-cheap">✓ En Ucuz</div>' : (multi && +p.price >= pm_.max && pm_.min < pm_.max ? '<div class="pb pb-exp">↑ En Pahalı</div>' : '');
     const e = getCatEmoji(p.category), c = color(p.market);
+    const unitInfo = getUnitPriceInfo(p.price, p.weight, p.name);
 
-    const allSame = byNameMap.get(k) || [p];
+    const allSame = byVariantMap.get(k) || [p];
     const isLatest = allSame.length > 1 && String(allSame[0].id) === String(p.id);
     const olderRecords = allSame.length > 1 ? allSame.filter(item => String(item.id) !== String(p.id)) : [];
 
@@ -6685,7 +6832,7 @@ function renderGrid(list, cachedVisible, cachedHasFriends) {
           <div class="cn">${x(p.name)}</div>
           ${p.category ? `<div class="cc" title="${x(p.category)}">${e}</div>` : ''}
         </div>
-        ${(p.brand || p.weight || ownerBadge) ? `<div class="c-meta-tags">${ownerBadge}${p.brand ? `<div class="c-brand">🏷️ ${x(p.brand)}</div>` : ''}${p.weight ? `<div class="c-weight">⚖️ ${x(p.weight)}</div>` : ''}</div>` : ''}
+        ${(p.brand || p.weight || unitInfo || ownerBadge) ? `<div class="c-meta-tags">${ownerBadge}${p.brand ? `<div class="c-brand">🏷️ ${x(p.brand)}</div>` : ''}${p.weight ? `<div class="c-weight">📦 ${x(p.weight)}</div>` : ''}${unitInfo ? `<div class="c-unit-price">⚖️ ${x(unitInfo.formatted)}</div>` : ''}</div>` : ''}
         <div class="cm">
           <div class="mdot" style="background:${c}"></div>
           <span>${x(p.market)}</span>
@@ -6704,13 +6851,21 @@ function renderGrid(list, cachedVisible, cachedHasFriends) {
 }
 
 let cmpCurrentName = '';
+let cmpActiveVariantKey = 'all';
 
 function initCompare() {
+  cmpActiveVariantKey = 'all';
   document.getElementById('cmpSearch').value = '';
   document.getElementById('cmpAcList').style.display = 'none';
   document.getElementById('cmpPanels').style.display = 'none';
   document.getElementById('cmpPrompt').style.display = 'block';
+  const cb = document.getElementById('cmpBrand');
+  if (cb) cb.value = '';
+  const cw = document.getElementById('cmpWeight');
+  if (cw) cw.value = '';
   updateMktDl();
+  updateBrandDl();
+  updateWeightDl();
 }
 
 function cmpSearchInput() {
@@ -6719,28 +6874,74 @@ function cmpSearchInput() {
   if(!val){ ac.style.display='none'; return; }
 
   const visible = getVisibleMarketProducts();
-  const names = dedupeTrLabels(visible.map(p=>p.name)).filter(n=>normTr(n).includes(val));
+  const names = dedupeTrLabels(visible.map(p=>p.name)).filter(n => {
+    if (normTr(n).includes(val)) return true;
+    return visible.some(p => normTr(p.name) === normTr(n) && (normTr(p.brand).includes(val) || normTr(p.weight).includes(val)));
+  });
   if(!names.length){ ac.style.display='none'; return; }
 
   ac.innerHTML = names.slice(0,10).map(n=>{
     const nk = normTr(n);
-    const cnt = visible.filter(p=>normTr(p.name)===nk).length;
-    return `<div class="cmp-ac-item" data-val="${x(n)}" onmousedown="selectCmpProduct(this.dataset.val)">${x(n)}<span class="ac-cnt">${cnt} kayıt</span></div>`;
+    const items = visible.filter(p=>normTr(p.name)===nk);
+    const variantCount = new Set(items.map(p => getProductVariantKey(p))).size;
+    const cntText = variantCount > 1 ? `${items.length} kayıt · ${variantCount} çeşit` : `${items.length} kayıt`;
+    return `<div class="cmp-ac-item" data-val="${x(n)}" onmousedown="selectCmpProduct(this.dataset.val)">${x(n)}<span class="ac-cnt">${cntText}</span></div>`;
   }).join('');
   ac.style.display='block';
 }
 
 function selectCmpProduct(name) {
-  const canonName = resolveCanonicalLabel(name, getVisibleMarketProducts().map(p => p.name));
+  const visible = getVisibleMarketProducts();
+  const canonName = resolveCanonicalLabel(name, visible.map(p => p.name));
   cmpCurrentName = canonName;
+  cmpActiveVariantKey = 'all';
   document.getElementById('cmpSearch').value = canonName;
   document.getElementById('cmpAcList').style.display = 'none';
   document.getElementById('cmpName').value = canonName;
+  const cb = document.getElementById('cmpBrand');
+  if (cb) cb.value = '';
+  const cw = document.getElementById('cmpWeight');
+  if (cw) cw.value = '';
   document.getElementById('cmpMkt').value  = '';
   document.getElementById('cmpPrice').value = '';
   document.getElementById('verdictBox').style.display = 'none';
   document.getElementById('cmpPanels').style.display = 'grid';
   document.getElementById('cmpPrompt').style.display  = 'none';
+
+  const nk = normTr(canonName);
+  const matchingItems = visible.filter(p => normTr(p.name) === nk);
+  const bDl = document.getElementById('cmpBrandDl');
+  if (bDl) {
+    bDl.innerHTML = '';
+    const itemBrands = dedupeTrLabels([...matchingItems.map(p => p.brand), ...visible.map(p => p.brand)]);
+    itemBrands.forEach(b => { const o = document.createElement('option'); o.value = b; bDl.appendChild(o); });
+  }
+  const wDl = document.getElementById('cmpWeightDl');
+  if (wDl) {
+    wDl.innerHTML = '';
+    const itemWeights = dedupeTrLabels([...matchingItems.map(p => getProductContentDisplay(p)), ...visible.map(p => p.weight)], false);
+    itemWeights.forEach(w => { const o = document.createElement('option'); o.value = w; wDl.appendChild(o); });
+  }
+  renderCmpRecords();
+}
+
+function selectCmpVariant(variantKey, brandVal, weightVal) {
+  cmpActiveVariantKey = variantKey || 'all';
+  const cb = document.getElementById('cmpBrand');
+  const cw = document.getElementById('cmpWeight');
+  if (cmpActiveVariantKey !== 'all') {
+    if (cb && brandVal !== undefined) cb.value = brandVal;
+    if (cw && weightVal !== undefined) cw.value = weightVal;
+  } else {
+    if (cb) cb.value = '';
+    if (cw) cw.value = '';
+  }
+  renderCmpRecords();
+  updateVerdict();
+}
+
+function onCmpCriteriaChange() {
+  updateVerdict();
   renderCmpRecords();
 }
 
@@ -6750,7 +6951,6 @@ document.addEventListener('DOMContentLoaded', ()=>{
       const first = document.querySelector('.cmp-ac-item');
       if(first) first.dispatchEvent(new Event('mousedown'));
       else {
-        
         const name = document.getElementById('cmpSearch').value.trim();
         if(name){ selectCmpProduct(name); }
       }
@@ -6760,28 +6960,122 @@ document.addEventListener('DOMContentLoaded', ()=>{
 
 function renderCmpRecords() {
   const box = document.getElementById('cmpRecords');
+  const filterWrap = document.getElementById('cmpVariantFilters');
+  const noticeEl = document.getElementById('cmpNotice');
   const name = normTr(cmpCurrentName);
-  const matches = getVisibleMarketProducts().filter(p => normTr(p.name) === name).sort((a,b)=>+a.price-+b.price);
+  const allMatches = getVisibleMarketProducts().filter(p => normTr(p.name) === name);
 
-  if(!matches.length){
+  if(!allMatches.length){
+    if (filterWrap) { filterWrap.style.display = 'none'; filterWrap.innerHTML = ''; }
+    if (noticeEl) { noticeEl.style.display = 'none'; noticeEl.textContent = ''; }
     box.innerHTML = `<div class="cmp-empty"><div class="ei">💾</div><p>Bu ürün için kayıtlı fiyat yok.<br>Sol tarafta bir fiyat girerek kaydedin.</p></div>`;
     return;
   }
-  const minP = +matches[0].price, maxP = +matches[matches.length-1].price;
-  box.innerHTML = matches.map((p,i)=>{
-    const c=color(p.market), w=maxP>0?(+p.price/maxP*100).toFixed(1):100;
-    const best=+p.price===minP&&matches.length>1, worst=+p.price===maxP&&matches.length>1&&i===matches.length-1;
-    const lbl=best?'<div class="cmp-rec-lbl lbl-best">✓ En Ucuz</div>':worst?'<div class="cmp-rec-lbl lbl-worst">↑ En Pahalı</div>':'';
+
+  const variantMap = new Map();
+  allMatches.forEach(p => {
+    const vk = getProductVariantKey(p);
+    if (!variantMap.has(vk)) {
+      variantMap.set(vk, {
+        key: vk,
+        label: getProductVariantLabel(p),
+        brand: String(p.brand || '').trim(),
+        weight: getProductContentDisplay(p),
+        count: 0
+      });
+    }
+    variantMap.get(vk).count++;
+  });
+  const variants = Array.from(variantMap.values());
+  if (cmpActiveVariantKey !== 'all' && !variantMap.has(cmpActiveVariantKey)) {
+    cmpActiveVariantKey = 'all';
+  }
+
+  if (filterWrap) {
+    if (variants.length > 1) {
+      filterWrap.style.display = 'flex';
+      const allBtn = `<button type="button" class="cmp-var-chip ${cmpActiveVariantKey === 'all' ? 'active' : ''}" onclick="selectCmpVariant('all','','')">Tümü (${allMatches.length})</button>`;
+      const varBtns = variants.map(v => `<button type="button" class="cmp-var-chip ${cmpActiveVariantKey === v.key ? 'active' : ''}" onclick="selectCmpVariant('${xa(v.key)}','${xa(v.brand)}','${xa(v.weight)}')">${x(v.label)} (${v.count})</button>`).join('');
+      filterWrap.innerHTML = allBtn + varBtns;
+    } else {
+      filterWrap.style.display = 'none';
+      filterWrap.innerHTML = '';
+    }
+  }
+
+  const filtered = cmpActiveVariantKey === 'all'
+    ? allMatches.slice()
+    : allMatches.filter(p => getProductVariantKey(p) === cmpActiveVariantKey);
+
+  const distinctVariantsInView = new Set(filtered.map(p => getProductVariantKey(p))).size;
+  const enriched = filtered.map(p => ({
+    p,
+    unitInfo: getUnitPriceInfo(p.price, p.weight, p.name),
+    contentLabel: getProductContentDisplay(p)
+  }));
+
+  const dims = new Set(enriched.map(e => e.unitInfo ? e.unitInfo.dimension : 'none'));
+  const allUnitComparable = enriched.length > 1 && !dims.has('none') && dims.size === 1;
+  const isSameVariantComparison = distinctVariantsInView === 1;
+  const compareMode = isSameVariantComparison ? 'package' : (allUnitComparable ? 'unit' : 'mixed_info');
+
+  if (noticeEl) {
+    if (compareMode === 'unit') {
+      const sampleUnit = enriched[0].unitInfo.displayUnit;
+      noticeEl.style.display = 'block';
+      noticeEl.innerHTML = `📊 <strong>Farklı marka veya içerik/adet kayıtları var:</strong> Paket fiyatları yerine adil karşılaştırma için <strong>birim fiyata (₺/${x(sampleUnit)})</strong> göre sıralandı.`;
+    } else if (compareMode === 'mixed_info') {
+      noticeEl.style.display = 'block';
+      noticeEl.innerHTML = `ℹ️ <strong>Farklı marka veya içerik kayıtları var:</strong> İçerik/adet bilgisi farklı veya eksik olduğu için paket fiyatları doğrudan ucuz/pahalı diye kıyaslanmaz; her kaydın market, marka, içerik ve fiyatı aşağıda ayrıntılı listelenmiştir.`;
+    } else {
+      noticeEl.style.display = 'none';
+      noticeEl.textContent = '';
+    }
+  }
+
+  if (compareMode === 'unit') {
+    enriched.sort((a, b) => a.unitInfo.unitPrice - b.unitInfo.unitPrice);
+  } else {
+    enriched.sort((a, b) => +a.p.price - +b.p.price);
+  }
+
+  const metricValues = enriched.map(e => compareMode === 'unit' ? e.unitInfo.unitPrice : +e.p.price);
+  const minVal = Math.min(...metricValues);
+  const maxVal = Math.max(...metricValues);
+  const hasSpread = enriched.length > 1 && (maxVal - minVal) > 0.0001;
+
+  box.innerHTML = enriched.map((entry, i) => {
+    const p = entry.p;
+    const u = entry.unitInfo;
+    const c = color(p.market);
+    const val = compareMode === 'unit' ? u.unitPrice : +p.price;
+    const w = maxVal > 0 ? (val / maxVal * 100).toFixed(1) : 100;
+    const canRank = (compareMode === 'package' || compareMode === 'unit') && hasSpread;
+    const best = canRank && Math.abs(val - minVal) < 0.0001;
+    const worst = canRank && Math.abs(val - maxVal) < 0.0001 && i === enriched.length - 1;
+    const bestLbl = compareMode === 'unit' ? '✓ En Avantajlı Birim' : '✓ En Ucuz';
+    const worstLbl = compareMode === 'unit' ? '↑ En Pahalı Birim' : '↑ En Pahalı';
+    const lbl = best ? `<div class="cmp-rec-lbl lbl-best">${bestLbl}</div>` : (worst ? `<div class="cmp-rec-lbl lbl-worst">${worstLbl}</div>` : '');
     const ownerTag = p.isFriendProduct ? ` <span class="c-owner-inline">👤 ${x(p.ownerDisplayName)}</span>` : '';
-    return `<div class="cmp-rec ${best?'best':worst?'worst':''}">
+    const brandText = String(p.brand || '').trim() || 'Belirtilmemiş';
+    const contentText = entry.contentLabel || 'Belirtilmemiş';
+    const noteText = String(p.note || '').trim();
+
+    return `<div class="cmp-rec ${best ? 'best' : (worst ? 'worst' : '')}">
       <div class="cmp-rec-dot" style="background:${c}"></div>
       <div class="cmp-rec-info">
-        <div class="cmp-rec-mkt">${x(p.market)}${p.brand ? ` <span style="font-size:11px;color:var(--txt3);font-weight:normal">(${x(p.brand)})</span>` : ''}${p.weight ? ` <span style="font-size:11px;color:var(--cyan);font-weight:600">· ${x(p.weight)}</span>` : ''}${ownerTag}</div>
+        <div class="cmp-rec-mkt">🏪 ${x(p.market)}${ownerTag}</div>
+        <div class="cmp-rec-specs">
+          <span class="cmp-spec-pill brand">🏷️ Marka: ${x(brandText)}</span>
+          <span class="cmp-spec-pill content">📦 İçerik: ${x(contentText)}</span>
+          ${noteText ? `<span class="cmp-spec-pill note">📝 ${x(noteText)}</span>` : ''}
+        </div>
         <div class="cmp-rec-date">📅 ${fmtD(p.date)}</div>
         <div class="cmp-rec-bar"><div class="cmp-rec-bfill" style="width:${w}%;background:${c}"></div></div>
       </div>
-      <div style="text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:3px">
-        <div class="cmp-rec-price">${fmt(p.price)}₺</div>
+      <div style="text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex-shrink:0">
+        <div class="cmp-rec-price">${fmt(p.price)} ₺</div>
+        ${u ? `<div class="cmp-rec-unit">${x(u.formatted)}</div>` : ''}
         ${lbl}
       </div>
     </div>`;
@@ -6791,32 +7085,83 @@ function renderCmpRecords() {
 function updateVerdict() {
   const price = parseFloat(document.getElementById('cmpPrice').value);
   const mkt   = document.getElementById('cmpMkt').value.trim();
+  const brandIn = (document.getElementById('cmpBrand') ? document.getElementById('cmpBrand').value : '').trim();
+  const weightIn = (document.getElementById('cmpWeight') ? document.getElementById('cmpWeight').value : '').trim();
   const box   = document.getElementById('verdictBox');
   if(isNaN(price)||price<=0||!mkt){ box.style.display='none'; return; }
 
-  const name    = normTr(cmpCurrentName);
-  const matches = getVisibleMarketProducts().filter(p=>normTr(p.name)===name);
-  if(!matches.length){ box.style.display='none'; return; }
+  const name = normTr(cmpCurrentName);
+  const allMatches = getVisibleMarketProducts().filter(p=>normTr(p.name)===name);
+  if(!allMatches.length){ box.style.display='none'; return; }
 
-  const minP     = Math.min(...matches.map(p=>+p.price));
-  const cheapest = matches.find(p=>+p.price===minP);
-  const diff     = price - minP;
-  const pct      = ((Math.abs(diff)/minP)*100).toFixed(0);
+  let pool = cmpActiveVariantKey === 'all'
+    ? allMatches.slice()
+    : allMatches.filter(p => getProductVariantKey(p) === cmpActiveVariantKey);
+  if (!pool.length) pool = allMatches.slice();
+
+  const candidateKey = getProductVariantKey({ name: cmpCurrentName, brand: brandIn, weight: weightIn });
+  const exactMatches = (brandIn || weightIn)
+    ? pool.filter(p => getProductVariantKey(p) === candidateKey)
+    : [];
+
+  const inUnit = getUnitPriceInfo(price, weightIn, cmpCurrentName);
+  const unitPool = inUnit
+    ? pool.map(p => ({ p, u: getUnitPriceInfo(p.price, p.weight, p.name) })).filter(e => e.u && e.u.dimension === inUnit.dimension)
+    : [];
+
+  const distinctVariants = new Set(pool.map(p => getProductVariantKey(p))).size;
+  const refDesc = (p) => {
+    const parts = [x(p.market)];
+    if (p.brand) parts.push(x(p.brand));
+    const ct = getProductContentDisplay(p);
+    if (ct) parts.push(x(ct));
+    return parts.join(' · ');
+  };
+
   box.style.display = 'block';
 
-  if(Math.abs(diff) < 0.01) {
-    box.innerHTML = `<div class="verdict same"><span class="v-ico">🟰</span><span><strong>Aynı fiyat!</strong> ${x(cheapest.market)}'deki fiyatla eşit (${fmt(minP)}₺).</span></div>`;
-  } else if(diff < 0) {
-    box.innerHTML = `<div class="verdict cheap"><span class="v-ico">🟢</span><span><strong>${fmt(Math.abs(diff))}₺ daha ucuz!</strong> Kayıtlı en düşük fiyat ${x(cheapest.market)}'de ${fmt(minP)}₺ — burada %${pct} avantajlı.</span></div>`;
-  } else {
-    box.innerHTML = `<div class="verdict expens"><span class="v-ico">🔴</span><span><strong>${fmt(diff)}₺ daha pahalı.</strong> En ucuz ${x(cheapest.market)}'de ${fmt(minP)}₺ — burada %${pct} fazla.</span></div>`;
+  if (exactMatches.length > 0 || (distinctVariants === 1 && !brandIn && !weightIn)) {
+    const targetPool = exactMatches.length > 0 ? exactMatches : pool;
+    const minP = Math.min(...targetPool.map(p => +p.price));
+    const cheapest = targetPool.find(p => +p.price === minP);
+    const diff = price - minP;
+    const pct = minP > 0 ? ((Math.abs(diff) / minP) * 100).toFixed(0) : '0';
+    if (Math.abs(diff) < 0.01) {
+      box.innerHTML = `<div class="verdict same"><span class="v-ico">🟰</span><span><strong>Aynı fiyat!</strong> ${refDesc(cheapest)} kaydıyla eşit (${fmt(minP)} ₺).</span></div>`;
+    } else if (diff < 0) {
+      box.innerHTML = `<div class="verdict cheap"><span class="v-ico">🟢</span><span><strong>${fmt(Math.abs(diff))} ₺ daha ucuz!</strong> Aynı çeşitte en düşük kayıt: ${refDesc(cheapest)} (${fmt(minP)} ₺) — %${pct} avantajlı.</span></div>`;
+    } else {
+      box.innerHTML = `<div class="verdict expens"><span class="v-ico">🔴</span><span><strong>${fmt(diff)} ₺ daha pahalı.</strong> Aynı çeşitte en ucuz kayıt: ${refDesc(cheapest)} (${fmt(minP)} ₺) — %${pct} fazla.</span></div>`;
+    }
+    return;
   }
+
+  if (inUnit && unitPool.length > 0) {
+    unitPool.sort((a, b) => a.u.unitPrice - b.u.unitPrice);
+    const bestEntry = unitPool[0];
+    const diffU = inUnit.unitPrice - bestEntry.u.unitPrice;
+    const pctU = bestEntry.u.unitPrice > 0 ? ((Math.abs(diffU) / bestEntry.u.unitPrice) * 100).toFixed(0) : '0';
+    if (Math.abs(diffU) < 0.01) {
+      box.innerHTML = `<div class="verdict same"><span class="v-ico">🟰</span><span><strong>Birim fiyat aynı (${x(inUnit.formatted)})!</strong> Referans: ${refDesc(bestEntry.p)} (${fmt(bestEntry.p.price)} ₺ · ${x(bestEntry.u.formatted)}).</span></div>`;
+    } else if (diffU < 0) {
+      box.innerHTML = `<div class="verdict cheap"><span class="v-ico">🟢</span><span><strong>Birim bazında %${pctU} daha avantajlı!</strong> Gördüğünüz: <strong>${x(inUnit.formatted)}</strong> · En iyi kayıt: ${refDesc(bestEntry.p)} (${fmt(bestEntry.p.price)} ₺ · ${x(bestEntry.u.formatted)}).</span></div>`;
+    } else {
+      box.innerHTML = `<div class="verdict expens"><span class="v-ico">🔴</span><span><strong>Birim bazında %${pctU} daha pahalı.</strong> Gördüğünüz: <strong>${x(inUnit.formatted)}</strong> · En avantajlı kayıt: ${refDesc(bestEntry.p)} (${fmt(bestEntry.p.price)} ₺ · ${x(bestEntry.u.formatted)}).</span></div>`;
+    }
+    return;
+  }
+
+  const sortedByPrice = pool.slice().sort((a, b) => +a.price - +b.price);
+  const sampleRef = sortedByPrice[0];
+  box.innerHTML = `<div class="verdict same"><span class="v-ico">ℹ️</span><span><strong>Farklı marka/içerik uyarısı:</strong> Kayıtlı ürünler farklı marka veya adet/gramajda (ör: ${refDesc(sampleRef)} — ${fmt(sampleRef.price)} ₺). Adil birim fiyat kıyaslaması için sol tarafta <strong>Marka</strong> ve <strong>İçerik / Adet</strong> bilgisini girin.</span></div>`;
 }
 
 function saveFromCompare() {
-  const rawMkt  = document.getElementById('cmpMkt').value.trim();
-  const price   = parseFloat(document.getElementById('cmpPrice').value);
-  const rawName = cmpCurrentName.trim();
+  const rawMkt    = document.getElementById('cmpMkt').value.trim();
+  const price     = parseFloat(document.getElementById('cmpPrice').value);
+  const rawName   = cmpCurrentName.trim();
+  const rawBrand  = (document.getElementById('cmpBrand') ? document.getElementById('cmpBrand').value : '').trim();
+  const rawWeight = (document.getElementById('cmpWeight') ? document.getElementById('cmpWeight').value : '').trim();
   if(!rawName){ toast('❌ Ürün eklenemedi: Önce karşılaştırılacak bir ürün seçin.','err'); return; }
   if(!rawMkt){ toast('❌ Ürün eklenemedi: Market adı boş bırakılamaz.','err'); return; }
   if(isNaN(price)||price<0){ toast('❌ Ürün eklenemedi: Geçerli bir fiyat (0 veya büyük sayı) girin.','err'); return; }
@@ -6825,10 +7170,17 @@ function saveFromCompare() {
     const name  = resolveCanonicalLabel(rawName, products.map(p => p.name));
     const mkt   = resolveCanonicalLabel(rawMkt, products.map(p => p.market));
     const today = new Date().toISOString().split('T')[0];
-    const existingProd = products.find(p => normTr(p.name) === normTr(name) && (p.brand || p.weight || p.category));
-    const brand = existingProd ? (existingProd.brand || '') : '';
-    const weight = existingProd ? (existingProd.weight || '') : '';
-    const category = existingProd ? (existingProd.category || '') : '';
+    const matchingNameProds = products.filter(p => normTr(p.name) === normTr(name));
+    const uniqueBrands = new Set(matchingNameProds.map(p => normTr(p.brand)).filter(Boolean));
+    const uniqueWeights = new Set(matchingNameProds.map(p => normTr(p.weight)).filter(Boolean));
+    const singleExisting = matchingNameProds[0] || null;
+    const brand = rawBrand
+      ? resolveCanonicalLabel(rawBrand, products.map(p => p.brand))
+      : (uniqueBrands.size === 1 && singleExisting ? (singleExisting.brand || '') : '');
+    const weight = rawWeight
+      ? cleanLabel(rawWeight)
+      : (uniqueWeights.size === 1 && singleExisting ? (singleExisting.weight || '') : '');
+    const category = singleExisting ? (singleExisting.category || '') : '';
     products.unshift({ id:uid(), name, brand, weight, market:mkt, price, date:today, category, note:'', img:null, createdAt:new Date().toISOString() });
     const res = save();
     if (!res.ok) {
@@ -6840,7 +7192,7 @@ function saveFromCompare() {
     document.getElementById('cmpMkt').value='';
     document.getElementById('cmpPrice').value='';
     document.getElementById('verdictBox').style.display='none';
-    toast(`✓ "${name}" (${mkt}) kayıt edildi!`,'ok');
+    toast(`✓ "${name}" (${mkt}${brand ? ' · ' + brand : ''}${weight ? ' · ' + weight : ''}) kayıt edildi!`,'ok');
   } catch (err) {
     products = prevProducts;
     toast(`❌ Ürün eklenemedi: ${err && err.message ? err.message : 'Beklenmeyen bir hata oluştu.'}`, 'err');
@@ -8559,24 +8911,30 @@ function openDet(id) {
   const isFriend = Boolean(p.isFriendProduct);
   const c=color(p.market), e=getCatEmoji(p.category);
   const k = normTr(p.name);
+  const curVariantKey = getProductVariantKey(p);
+  const curUnitInfo = getUnitPriceInfo(p.price, p.weight, p.name);
+  const visibleProds = getVisibleMarketProducts();
 
-  const allSame = getVisibleMarketProducts()
+  const sameNameAll = visibleProds
     .filter(s => normTr(s.name) === k)
     .sort((a,b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0));
 
+  const sameVariant = sameNameAll.filter(s => getProductVariantKey(s) === curVariantKey);
+  const otherVariants = sameNameAll.filter(s => getProductVariantKey(s) !== curVariantKey);
+
   let cmpH = '';
-  if (allSame.length > 1) {
-    cmpH = `
+  if (sameVariant.length > 1) {
+    cmpH += `
       <div class="det-history-card">
         <div class="det-history-title">
-          <span>📈 Fiyat Değişim Geçmişi</span>
-          <span style="font-size:11px;color:var(--txt3);font-weight:normal">${allSame.length} Kayıtlı Fiyat</span>
+          <span>📈 Fiyat Değişim Geçmişi (Aynı Marka &amp; İçerik)</span>
+          <span style="font-size:11px;color:var(--txt3);font-weight:normal">${sameVariant.length} Kayıt</span>
         </div>
         <div class="det-history-list">
-          ${allSame.map((item, idx) => {
+          ${sameVariant.map((item, idx) => {
             const isCur = String(item.id) === String(p.id);
             const isLatest = idx === 0;
-            const nextOlder = allSame[idx + 1];
+            const nextOlder = sameVariant[idx + 1];
             let changeHtml = '';
             if (nextOlder) {
               const diff = item.price - nextOlder.price;
@@ -8590,17 +8948,59 @@ function openDet(id) {
               }
             }
             const whoTag = item.isFriendProduct ? `<span class="c-owner-inline">👤 ${x(item.ownerDisplayName)}</span>` : '';
+            const itemContent = getProductContentDisplay(item);
+            const itemUnit = getUnitPriceInfo(item.price, item.weight, item.name);
             return `
               <div class="det-hist-item ${isCur ? 'active-item' : ''}">
                 <div class="det-hist-left">
                   <div class="det-hist-mkt" style="border-left: 3px solid ${color(item.market)}">${x(item.market)} ${whoTag}</div>
+                  <div class="cmp-rec-specs" style="margin-top:3px">
+                    ${item.brand ? `<span class="cmp-spec-pill brand">🏷️ ${x(item.brand)}</span>` : ''}
+                    ${itemContent ? `<span class="cmp-spec-pill content">📦 ${x(itemContent)}</span>` : ''}
+                  </div>
                   <div class="det-hist-date">📅 ${fmtD(item.date)}</div>
                   ${isLatest ? '<span class="tag-newest">En Son Güncel</span>' : ''}
                   ${isCur && !isLatest ? '<span class="tag-this">Bu Kayıt</span>' : ''}
                 </div>
                 <div class="det-hist-right">
                   <div class="det-hist-price">${fmt(item.price)} ₺</div>
+                  ${itemUnit ? `<div class="cmp-rec-unit">${x(itemUnit.formatted)}</div>` : ''}
                   ${changeHtml}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  if (otherVariants.length > 0) {
+    cmpH += `
+      <div class="det-history-card">
+        <div class="det-history-title">
+          <span>🔀 Aynı Ürünün Diğer Marka / İçerik Kayıtları</span>
+          <span style="font-size:11px;color:var(--txt3);font-weight:normal">${otherVariants.length} Kayıt</span>
+        </div>
+        <div class="det-history-list">
+          ${otherVariants.map(item => {
+            const whoTag = item.isFriendProduct ? `<span class="c-owner-inline">👤 ${x(item.ownerDisplayName)}</span>` : '';
+            const itemBrand = String(item.brand || '').trim() || 'Belirtilmemiş';
+            const itemContent = getProductContentDisplay(item) || 'Belirtilmemiş';
+            const itemUnit = getUnitPriceInfo(item.price, item.weight, item.name);
+            return `
+              <div class="det-hist-item det-variant-link" onclick="openDet('${xa(item.id)}')">
+                <div class="det-hist-left">
+                  <div class="det-hist-mkt" style="border-left: 3px solid ${color(item.market)}">🏪 ${x(item.market)} ${whoTag}</div>
+                  <div class="cmp-rec-specs" style="margin-top:3px">
+                    <span class="cmp-spec-pill brand">🏷️ Marka: ${x(itemBrand)}</span>
+                    <span class="cmp-spec-pill content">📦 İçerik: ${x(itemContent)}</span>
+                  </div>
+                  <div class="det-hist-date">📅 ${fmtD(item.date)}</div>
+                </div>
+                <div class="det-hist-right">
+                  <div class="det-hist-price">${fmt(item.price)} ₺</div>
+                  ${itemUnit ? `<div class="cmp-rec-unit">${x(itemUnit.formatted)}</div>` : ''}
                 </div>
               </div>
             `;
@@ -8646,7 +9046,8 @@ function openDet(id) {
     ${ownerRow}
     <div class="dl"><span>🏪 Market</span><span style="display:flex;align-items:center;gap:6px"><span style="width:7px;height:7px;border-radius:50%;background:${c};display:inline-block"></span>${x(p.market)}</span></div>
     ${p.brand?`<div class="dl"><span>🏷️ Marka</span><span style="font-weight:600;color:var(--txt)">${x(p.brand)}</span></div>`:''}
-    ${p.weight?`<div class="dl"><span>⚖️ Gramaj / Miktar</span><span style="font-weight:600;color:var(--cyan)">${x(p.weight)}</span></div>`:''}
+    ${p.weight?`<div class="dl"><span>📦 İçerik / Gramaj</span><span style="font-weight:600;color:var(--cyan)">${x(p.weight)}</span></div>`:''}
+    ${curUnitInfo?`<div class="dl"><span>⚖️ Birim Fiyat</span><span style="font-weight:700;color:var(--cyan)">${x(curUnitInfo.formatted)}</span></div>`:''}
     <div class="dl"><span>📅 Tarih</span><span>${fmtD(p.date)}</span></div>
     ${p.category?`<div class="dl"><span>🏷️ Kategori</span><span>${e} ${x(p.category)}</span></div>`:''}
     ${p.note?`<div class="dl"><span>📝 Not</span><span style="max-width:60%;text-align:right">${x(p.note)}</span></div>`:''}
