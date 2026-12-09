@@ -7209,7 +7209,15 @@ function saveFromCompare() {
 
 function renderStats() {
   const box=document.getElementById('statsContent');
-  if(!products.length){ box.innerHTML=`<div class="empty" style="display:block"><div class="empty-ico">📊</div><h2>Henüz istatistik yok</h2><p>Ürün ekledikçe burada görünür.</p></div>`; return; }
+  if(!products.length){
+    box.innerHTML=`<div class="empty st-empty" style="display:block"><div class="empty-ico">📊</div><h2>Henüz istatistik yok</h2><p>Market ürünlerinizi ekledikçe harcama özeti, market dağılımı ve kategori analizleri burada görünür.</p><button class="btn-pri" style="width:auto;padding:10px 22px;margin-top:16px" onclick="openAdd()">+ İlk Ürünü Ekle</button></div>`;
+    return;
+  }
+
+  const totalSpend = products.reduce((acc, p) => acc + (+p.price || 0), 0);
+  const totalCount = products.length;
+  const avgPrice = totalCount > 0 ? totalSpend / totalCount : 0;
+
   const ms={};
   products.forEach(p=>{
     const mk = normTr(p.market) || 'diger';
@@ -7217,17 +7225,50 @@ function renderStats() {
     if(!ms[mk]) ms[mk]={label,cnt:0,tot:0,prices:[]};
     ms[mk].cnt++; ms[mk].tot+=+p.price; ms[mk].prices.push(+p.price);
   });
-  const mktCards=Object.values(ms).sort((a,b)=>b.tot-a.tot).map(s=>{
+  const mktList = Object.values(ms).sort((a,b)=>b.tot-a.tot);
+  const topMkt = mktList[0];
+  const topMktPct = totalSpend > 0 ? Math.round((topMkt.tot / totalSpend) * 100) : 0;
+
+  const mktCards=mktList.map(s=>{
     const name = s.label;
     const c=color(name);
-    return `<div class="mc"><div class="mc-h"><div class="mc-d" style="background:${c}"></div><div class="mc-n">${x(name)}</div></div>
-    <div class="mr"><span>Kayıt</span><span>${s.cnt}</span></div>
-    <div class="mr"><span>Toplam</span><span>${fmt(s.tot)}₺</span></div>
-    <div class="mr"><span>Ortalama</span><span>${fmt(s.tot/s.cnt)}₺</span></div>
-    <div class="mr"><span>En düşük</span><span>${fmt(Math.min(...s.prices))}₺</span></div>
-    <div class="mr"><span>En yüksek</span><span>${fmt(Math.max(...s.prices))}₺</span></div>
+    const sharePct = totalSpend > 0 ? Math.round((s.tot / totalSpend) * 100) : 0;
+    const minP = Math.min(...s.prices);
+    const maxP = Math.max(...s.prices);
+    const avgP = s.tot / s.cnt;
+    return `<div class="mc" style="border-top-color:${c}">
+      <div class="mc-h">
+        <div class="mc-title-wrap">
+          <span class="mc-d" style="background:${c};box-shadow:0 0 10px ${c}66"></span>
+          <div class="mc-n">${x(name)}</div>
+        </div>
+        <div class="mc-badges">
+          <span class="mc-cnt-pill">${s.cnt} kayıt</span>
+          <span class="mc-share-pill">%${sharePct}</span>
+        </div>
+      </div>
+      <div class="mc-total-row">
+        <span class="mc-total-lbl">Toplam Harcama</span>
+        <span class="mc-total-val">${fmt(s.tot)} <small>₺</small></span>
+      </div>
+      <div class="mc-bar"><div class="mc-bar-fill" style="width:${Math.max(4, sharePct)}%;background:${c}"></div></div>
+      <div class="mc-metrics">
+        <div class="mc-metric">
+          <span class="mc-metric-lbl">Ortalama</span>
+          <span class="mc-metric-val">${fmt(avgP)} ₺</span>
+        </div>
+        <div class="mc-metric">
+          <span class="mc-metric-lbl">En Düşük</span>
+          <span class="mc-metric-val low">${fmt(minP)} ₺</span>
+        </div>
+        <div class="mc-metric">
+          <span class="mc-metric-lbl">En Yüksek</span>
+          <span class="mc-metric-val high">${fmt(maxP)} ₺</span>
+        </div>
+      </div>
     </div>`;
   }).join('');
+
   const cs={};
   products.forEach(p=>{
     const canonCat = resolveCanonicalCategory(p.category) || 'Diğer';
@@ -7235,20 +7276,95 @@ function renderStats() {
     if(!cs[ck]) cs[ck]={label:canonCat,cnt:0,tot:0};
     cs[ck].cnt++; cs[ck].tot+=+p.price;
   });
-  const maxCnt=Math.max(...Object.values(cs).map(c=>c.cnt));
-  const catBars=Object.values(cs).sort((a,b)=>b.cnt-a.cnt).map(s=>{
+  const catList = Object.values(cs).sort((a,b)=>b.tot-a.tot || b.cnt-a.cnt);
+  const topCat = catList[0];
+  const topCatPct = totalSpend > 0 && topCat ? Math.round((topCat.tot / totalSpend) * 100) : 0;
+  const maxCatTot = Math.max(...catList.map(c=>c.tot), 1);
+
+  const catBars=catList.map((s, idx)=>{
     const name = s.label;
-    const w=(s.cnt/maxCnt*100).toFixed(0), e=getCatEmoji(name);
-    return `<div class="cr"><div class="cr-h"><span>${e} ${x(name)}</span><span style="color:var(--txt3)">${s.cnt} kayıt · ${fmt(s.tot)}₺</span></div><div class="cr-b"><div class="cr-f" style="width:${w}%"></div></div></div>`;
+    const sharePct = totalSpend > 0 ? Math.round((s.tot / totalSpend) * 100) : 0;
+    const w = Math.max(5, Math.round((s.tot / maxCatTot) * 100));
+    const e = getCatEmoji(name);
+    const barColor = COLORS[idx % COLORS.length];
+    return `<div class="cr">
+      <div class="cr-h">
+        <span class="cr-name"><span class="cr-ico">${e}</span><span>${x(name)}</span></span>
+        <span class="cr-meta"><strong>${fmt(s.tot)} ₺</strong><span class="cr-sub">${s.cnt} kayıt · %${sharePct}</span></span>
+      </div>
+      <div class="cr-b"><div class="cr-f" style="width:${w}%;background:linear-gradient(90deg, ${barColor}, var(--pri-light))"></div></div>
+    </div>`;
   }).join('');
-  const recent=[...products].sort((a,b)=>new Date(b.date)-new Date(a.date)).slice(0,6).map(p=>{
+
+  const recentItems=[...products].sort((a,b)=>new Date(b.date || b.createdAt || 0)-new Date(a.date || a.createdAt || 0)).slice(0,8);
+  const recent=recentItems.map(p=>{
     const c=color(p.market);
-    return `<div class="dr"><span style="display:flex;align-items:center;gap:8px"><span style="width:7px;height:7px;border-radius:50%;background:${c};display:inline-block;flex-shrink:0"></span>${x(p.name)}</span><span>${x(p.market)} · <strong style="color:var(--pri-h)">${fmt(p.price)}₺</strong></span></div>`;
+    const contentText = getProductContentDisplay(p);
+    const metaSub = [p.brand, contentText, p.date ? fmtD(p.date) : ''].filter(Boolean).join(' · ');
+    return `<div class="dr" onclick="openDet('${xa(p.id)}')">
+      <div class="dr-left">
+        <span class="dr-dot" style="background:${c}"></span>
+        <div class="dr-info">
+          <div class="dr-name">${x(p.name)}</div>
+          ${metaSub ? `<div class="dr-sub">${x(metaSub)}</div>` : ''}
+        </div>
+      </div>
+      <div class="dr-right">
+        <span class="dr-mkt-pill">${x(p.market)}</span>
+        <strong class="dr-price">${fmt(p.price)} ₺</strong>
+      </div>
+    </div>`;
   }).join('');
+
   box.innerHTML=`
-    <div><div class="stitle">🏬 Market Özeti</div><div class="mg">${mktCards}</div></div>
-    <div><div class="stitle">🏷️ Kategori Dağılımı</div><div class="sbox"><div class="cb2">${catBars||'<p style="color:var(--txt3)">Kategori girilmemiş.</p>'}</div></div></div>
-    <div><div class="stitle">🕐 Son Alışverişler</div><div class="sbox">${recent}</div></div>`;
+    <div class="mkt-st-kpis">
+      <div class="mkt-st-kpi kpi-spend">
+        <div class="mkt-st-kpi-top"><span class="mkt-st-kpi-lbl">Toplam Harcama</span><span class="mkt-st-kpi-ico">💰</span></div>
+        <div class="mkt-st-kpi-val">${fmt(totalSpend)} ₺</div>
+        <div class="mkt-st-kpi-sub">${totalCount} ürün kaydı</div>
+      </div>
+      <div class="mkt-st-kpi kpi-avg">
+        <div class="mkt-st-kpi-top"><span class="mkt-st-kpi-lbl">Ortalama Fiyat</span><span class="mkt-st-kpi-ico">📈</span></div>
+        <div class="mkt-st-kpi-val">${fmt(avgPrice)} ₺</div>
+        <div class="mkt-st-kpi-sub">${mktList.length} farklı market</div>
+      </div>
+      <div class="mkt-st-kpi kpi-mkt">
+        <div class="mkt-st-kpi-top"><span class="mkt-st-kpi-lbl">En Çok Harcanan Market</span><span class="mkt-st-kpi-ico">🏬</span></div>
+        <div class="mkt-st-kpi-val">${x(topMkt.label)}</div>
+        <div class="mkt-st-kpi-sub">${fmt(topMkt.tot)} ₺ · %${topMktPct} pay</div>
+      </div>
+      <div class="mkt-st-kpi kpi-cat">
+        <div class="mkt-st-kpi-top"><span class="mkt-st-kpi-lbl">Öne Çıkan Kategori</span><span class="mkt-st-kpi-ico">${topCat ? getCatEmoji(topCat.label) : '🏷️'}</span></div>
+        <div class="mkt-st-kpi-val">${topCat ? x(topCat.label) : 'Diğer'}</div>
+        <div class="mkt-st-kpi-sub">${topCat ? `${fmt(topCat.tot)} ₺ · %${topCatPct} pay` : '0 kayıt'}</div>
+      </div>
+    </div>
+
+    <div class="st-block">
+      <div class="st-sec-head">
+        <div class="stitle">🏬 Market Özeti</div>
+        <span class="st-sec-pill">${mktList.length} Market</span>
+      </div>
+      <div class="mg">${mktCards}</div>
+    </div>
+
+    <div class="st-two-col">
+      <div class="st-block">
+        <div class="st-sec-head">
+          <div class="stitle">🏷️ Kategori Dağılımı</div>
+          <span class="st-sec-pill">${catList.length} Kategori</span>
+        </div>
+        <div class="sbox"><div class="cb2">${catBars||'<p class="st-muted">Kategori girilmemiş.</p>'}</div></div>
+      </div>
+
+      <div class="st-block">
+        <div class="st-sec-head">
+          <div class="stitle">🕐 Son Alışverişler</div>
+          <span class="st-sec-pill">Son ${recentItems.length} Kayıt</span>
+        </div>
+        <div class="sbox"><div class="dr-list">${recent}</div></div>
+      </div>
+    </div>`;
 }
 
 function openAdd(prefill={}) {
