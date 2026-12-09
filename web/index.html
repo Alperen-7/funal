@@ -221,7 +221,6 @@
       <button class="nav-btn" id="nav-fin-dash"  onclick="switchFinTab('dash')"  role="tab">📊 <span class="txt">Özet</span></button>
       <button class="nav-btn" id="nav-fin-trans" onclick="switchFinTab('trans')" role="tab">💳 <span class="txt">İşlemler</span></button>
       <button class="nav-btn" id="nav-fin-month" onclick="switchFinTab('month')" role="tab">📊 <span class="txt">Grafikler</span></button>
-      <button class="nav-btn" id="nav-fin-bills" onclick="switchFinTab('bills')" role="tab">🔔 <span class="txt">Sabit Ödemeler</span></button>
     </nav>
 
     <nav class="nav" role="tablist" id="hdrInvNav" style="display:none">
@@ -4258,6 +4257,7 @@ function deleteInvest(id) {
 }
 
 const SBK = (typeof APP_CONFIG !== 'undefined' && APP_CONFIG.STORAGE_BILLS) ? APP_CONFIG.STORAGE_BILLS : 'mt_bills_v1';
+const BILLS_FEATURE_ENABLED = false;
 const BILL_REMINDER_DAYS_AHEAD = 3;
 let billsData = [];
 
@@ -4406,6 +4406,11 @@ function renderBillsReminder() {
   const listEl = document.getElementById('billsRemList');
   const monthNameEl = document.getElementById('billsRemMonthName');
   if (!banner || !listEl) return;
+  if (!BILLS_FEATURE_ENABLED) {
+    banner.style.display = 'none';
+    listEl.innerHTML = '';
+    return;
+  }
 
   const currentMonth = getCurrentMonthKey();
   const now = new Date();
@@ -10002,6 +10007,7 @@ function saveFinance() {
 }
 
 function switchFinTab(t) {
+  if (t === 'bills' && !BILLS_FEATURE_ENABLED) t = 'dash';
   currentFinTab = t;
   document.querySelectorAll('#sec-finance .tab').forEach(e => e.classList.remove('active'));
   document.querySelectorAll('#hdrFinNav .nav-btn').forEach(e => e.classList.remove('active'));
