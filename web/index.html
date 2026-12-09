@@ -418,7 +418,7 @@
         <div class="bills-rem-head">
           <div class="bills-rem-title">
             <span>🔔</span>
-            <span>Aylık Sabit Ödeme Hatırlatıcısı — Bu Ay Ödeme Bekleyenler</span>
+            <span>Yaklaşan Sabit Ödemeler (Son 3 Gün &amp; Vadesi Gelenler)</span>
           </div>
           <span style="font-size:12px;color:var(--txt3)" id="billsRemMonthName"></span>
         </div>
@@ -4258,13 +4258,86 @@ function deleteInvest(id) {
 }
 
 const SBK = (typeof APP_CONFIG !== 'undefined' && APP_CONFIG.STORAGE_BILLS) ? APP_CONFIG.STORAGE_BILLS : 'mt_bills_v1';
+const BILL_REMINDER_DAYS_AHEAD = 3;
 let billsData = [];
+
+function hasBillFinanceTxForMonth(billName, monthKey, finList) {
+  if (!billName || !monthKey || !Array.isArray(finList) || !finList.length) return null;
+  const target = normTr(`[Aylık Sabit Ödeme] ${billName}`);
+  return finList.find(t =>
+    t &&
+    t.type === 'gider' &&
+    normTr(t.desc || t.title || '') === target &&
+    String(t.date || '').startsWith(monthKey)
+  ) || null;
+}
+
+function isBillPaidForMonth(b, monthKey) {
+  if (!b) return false;
+  const mk = monthKey || getCurrentMonthKey();
+  if (Array.isArray(b.paidMonths) && b.paidMonths.includes(mk)) return true;
+  if (b.paidAt && String(b.paidAt).startsWith(mk)) return true;
+  if (b.isPaid && (!b.paidAt || String(b.paidAt).startsWith(mk))) return true;
+  return false;
+}
+
+function normalizeBillItem(b, prevLocal, finList) {
+  if (!b) return null;
+  const currentMonth = getCurrentMonthKey();
+  const billName = String(b.name || b.title || (prevLocal && (prevLocal.name || prevLocal.title)) || '').trim();
+  const rawDay = Number(b.day || b.dueDay || b.due_day || (prevLocal && (prevLocal.day || prevLocal.dueDay)) || 1);
+  const billDay = Math.min(31, Math.max(1, isNaN(rawDay) ? 1 : rawDay));
+  const catId = b.catId || b.category || (prevLocal && prevLocal.catId) || 'fatura';
+  const paidSet = new Set();
+  if (Array.isArray(b.paidMonths)) {
+    b.paidMonths.forEach(m => { if (/^\d{4}-\d{2}$/.test(String(m || ''))) paidSet.add(String(m)); });
+  }
+  if (prevLocal && Array.isArray(prevLocal.paidMonths)) {
+    prevLocal.paidMonths.forEach(m => {
+      const ms = String(m || '');
+      if (/^\d{4}-\d{2}$/.test(ms) && ms !== currentMonth) paidSet.add(ms);
+    });
+  }
+  const paidAtRaw = b.paidAt || b.paid_at || null;
+  if (paidAtRaw && /^\d{4}-\d{2}/.test(String(paidAtRaw))) {
+    paidSet.add(String(paidAtRaw).slice(0, 7));
+  }
+  if (Boolean(b.isPaid || b.is_paid) && (!paidAtRaw || String(paidAtRaw).startsWith(currentMonth))) {
+    paidSet.add(currentMonth);
+  }
+  let resolvedPaidAt = paidAtRaw;
+  if (!paidSet.has(currentMonth)) {
+    const finMatch = hasBillFinanceTxForMonth(billName, currentMonth, finList);
+    if (finMatch) {
+      paidSet.add(currentMonth);
+      resolvedPaidAt = finMatch.date || new Date().toISOString();
+    }
+  }
+  const paidThisMonth = paidSet.has(currentMonth);
+  return {
+    id: b.id,
+    name: billName,
+    title: billName,
+    amount: Number(b.amount || 0),
+    day: billDay,
+    dueDay: billDay,
+    catId: catId,
+    paidMonths: Array.from(paidSet).sort(),
+    isPaid: paidThisMonth,
+    paidAt: paidThisMonth ? (resolvedPaidAt || new Date().toISOString()) : null,
+    createdAt: b.createdAt || (prevLocal && prevLocal.createdAt) || Date.now()
+  };
+}
 
 function loadBills() {
   const key = getUserScopedKey(SBK);
   try {
     let raw = localStorage.getItem(key);
-    billsData = JSON.parse(raw) || [];
+    const parsed = JSON.parse(raw) || [];
+    const finRef = typeof financeData !== 'undefined' && Array.isArray(financeData) ? financeData : [];
+    billsData = Array.isArray(parsed)
+      ? parsed.map(b => normalizeBillItem(b, null, finRef)).filter(Boolean)
+      : [];
   } catch(e) { billsData = []; }
   renderBills();
   renderBillsReminder();
@@ -4318,6 +4391,16 @@ function getEffectiveBusinessDate(year, monthIndex, targetDay) {
   return { date: cur, wasShifted, originalDay: day };
 }
 
+function getBillDaysUntilDue(billDay, refDate) {
+  const now = refDate instanceof Date ? refDate : new Date();
+  const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const safeDay = Math.min(31, Math.max(1, Number(billDay || 1)));
+  const eff = getEffectiveBusinessDate(now.getFullYear(), now.getMonth(), safeDay);
+  const effMidnight = new Date(eff.date.getFullYear(), eff.date.getMonth(), eff.date.getDate());
+  const daysLeft = Math.round((effMidnight.getTime() - todayMidnight.getTime()) / 86400000);
+  return { eff, daysLeft };
+}
+
 function renderBillsReminder() {
   const banner = document.getElementById('billsReminderBanner');
   const listEl = document.getElementById('billsRemList');
@@ -4326,31 +4409,39 @@ function renderBillsReminder() {
 
   const currentMonth = getCurrentMonthKey();
   const now = new Date();
-  const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const mNames = ['', 'Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
   if (monthNameEl) monthNameEl.textContent = `${mNames[now.getMonth() + 1]} ${now.getFullYear()}`;
 
-  const pendingBills = billsData.filter(b => !(b.paidMonths || []).includes(currentMonth));
+  const upcomingBills = (billsData || [])
+    .filter(b => b && !isBillPaidForMonth(b, currentMonth))
+    .map(b => {
+      const billDay = Number(b.day || b.dueDay || 1);
+      const { eff, daysLeft } = getBillDaysUntilDue(billDay, now);
+      return { bill: b, billDay, eff, daysLeft };
+    })
+    .filter(item => item.daysLeft <= BILL_REMINDER_DAYS_AHEAD)
+    .sort((a, b) => a.daysLeft - b.daysLeft);
 
-  if (!pendingBills.length) {
+  if (!upcomingBills.length) {
     banner.style.display = 'none';
+    listEl.innerHTML = '';
     return;
   }
 
   banner.style.display = 'block';
-  listEl.innerHTML = pendingBills.map(b => {
-    const eff = getEffectiveBusinessDate(now.getFullYear(), now.getMonth(), b.day);
-    const effMidnight = new Date(eff.date.getFullYear(), eff.date.getMonth(), eff.date.getDate());
-    const isDue = todayMidnight >= effMidnight;
-
+  listEl.innerHTML = upcomingBills.map(({ bill: b, billDay, eff, daysLeft }) => {
+    const billName = b.name || b.title || 'Sabit Ödeme';
     const effDayStr = `${eff.date.getDate()} ${mNames[eff.date.getMonth() + 1]}`;
+    const shiftNote = eff.wasShifted ? ` (Ayın ${billDay}'i -> ${effDayStr} iş günü)` : ` (${effDayStr})`;
     let dueTxt = '';
-    if (eff.wasShifted) {
-      dueTxt = isDue 
-        ? `⚠️ Vadesi Geldi (Her ayın ${b.day}'i -> ${effDayStr} iş gününe kaydırıldı)`
-        : `🗓️ Her ayın ${b.day}. günü (Haftasonu/Tatil -> ${effDayStr} iş gününde ödenecek)`;
+    if (daysLeft < 0) {
+      dueTxt = `🚨 ${Math.abs(daysLeft)} gün gecikti${shiftNote}`;
+    } else if (daysLeft === 0) {
+      dueTxt = `⚠️ Bugün son gün!${shiftNote}`;
+    } else if (daysLeft === 1) {
+      dueTxt = `⏰ Yarın son gün${shiftNote}`;
     } else {
-      dueTxt = isDue ? `⚠️ Bugün veya gecikti (Her ayın ${b.day}'i)` : `🗓️ Her ayın ${b.day}. günü`;
+      dueTxt = `⏳ Ödemeye ${daysLeft} gün kaldı${shiftNote}`;
     }
 
     return `
@@ -4358,14 +4449,14 @@ function renderBillsReminder() {
         <div class="bill-rem-left">
           <span style="font-size:24px">📌</span>
           <div>
-            <div class="bill-rem-name">${x(b.name)}</div>
+            <div class="bill-rem-name">${x(billName)}</div>
             <div class="bill-rem-due">${dueTxt}</div>
           </div>
         </div>
         <div class="bill-rem-price">-${fmt(b.amount)} ₺</div>
         <div class="bill-rem-actions">
-          <button class="btn-bill-pay" onclick="payBill('${b.id}')">✓ Ödedim (Gider Yaz)</button>
-          <button class="btn-bill-cancel" onclick="cancelBill('${b.id}')" title="Artık ödemem gerekmiyor">🗑 İptal Et / Sil</button>
+          <button class="btn-bill-pay" onclick="payBill('${xa(b.id)}')">✓ Ödedim (Gider Yaz)</button>
+          <button class="btn-bill-cancel" onclick="cancelBill('${xa(b.id)}')" title="Artık ödemem gerekmiyor">🗑 İptal Et / Sil</button>
         </div>
       </div>
     `;
@@ -4388,14 +4479,16 @@ function renderBills() {
   const currentMonth = getCurrentMonthKey();
 
   gridEl.innerHTML = billsData.map(b => {
-    const isPaid = (b.paidMonths || []).includes(currentMonth);
-    const catObj = [...FIN_CATS.gider].find(c => c.id === b.catId) || { label: '📦 ' + b.catId };
+    const billName = b.name || b.title || 'Sabit Ödeme';
+    const billDay = Number(b.day || b.dueDay || 1);
+    const isPaid = isBillPaidForMonth(b, currentMonth);
+    const catObj = [...FIN_CATS.gider].find(c => c.id === b.catId) || { label: '📦 ' + (b.catId || 'Fatura') };
 
     return `
       <div class="bill-card">
         <div style="display:flex;justify-content:space-between;align-items:flex-start">
           <div>
-            <div style="font-size:16px;font-weight:800;color:var(--txt)">${x(b.name)}</div>
+            <div style="font-size:16px;font-weight:800;color:var(--txt)">${x(billName)}</div>
             <div style="font-size:12px;color:var(--txt3);margin-top:2px">${catObj.label}</div>
           </div>
           <span class="bill-status-badge ${isPaid ? 'paid' : 'pending'}">
@@ -4404,13 +4497,13 @@ function renderBills() {
         </div>
 
         <div style="display:flex;justify-content:space-between;align-items:baseline;margin:8px 0">
-          <div style="font-size:12.5px;color:var(--txt3)">Her ayın <strong>${b.day}.</strong> günü</div>
+          <div style="font-size:12.5px;color:var(--txt3)">Her ayın <strong>${billDay}.</strong> günü</div>
           <div style="font-size:22px;font-weight:900;color:var(--expense)">-${fmt(b.amount)} ₺</div>
         </div>
 
         <div style="display:flex;gap:8px;padding-top:10px;border-top:1px solid var(--bdr)">
-          ${!isPaid ? `<button class="btn-bill-pay" style="flex:1" onclick="payBill('${b.id}')">✓ Bu Ay Ödedim</button>` : `<button class="btn-sec" style="flex:1;font-size:11.5px;padding:6px" onclick="unpayBill('${b.id}')">↩ Ödemeyi Geri Al</button>`}
-          <button class="btn-bill-cancel" onclick="cancelBill('${b.id}')" title="Artık ödemem gerekmiyor">🗑 Sil</button>
+          ${!isPaid ? `<button class="btn-bill-pay" style="flex:1" onclick="payBill('${xa(b.id)}')">✓ Bu Ay Ödedim</button>` : `<button class="btn-sec" style="flex:1;font-size:11.5px;padding:6px" onclick="unpayBill('${xa(b.id)}')">↩ Ödemeyi Geri Al</button>`}
+          <button class="btn-bill-cancel" onclick="cancelBill('${xa(b.id)}')" title="Artık ödemem gerekmiyor">🗑 Sil</button>
         </div>
       </div>
     `;
@@ -6230,37 +6323,44 @@ function submitChangeUserPin() {
 }
 
 function payBill(id) {
-  const b = billsData.find(x => x.id === id);
+  const b = billsData.find(x => String(x.id) === String(id));
   if (!b) return;
 
+  const billName = b.name || b.title || 'Sabit Ödeme';
   const currentMonth = getCurrentMonthKey();
   if (!b.paidMonths) b.paidMonths = [];
   if (!b.paidMonths.includes(currentMonth)) {
     b.paidMonths.push(currentMonth);
   }
+  b.name = billName;
+  b.title = billName;
+  b.isPaid = true;
+  b.paidAt = new Date().toISOString();
 
   addFinanceTransaction({
     type: 'gider',
     amount: b.amount,
     catId: b.catId || 'fatura',
-    desc: `[Aylık Sabit Ödeme] ${b.name}`,
+    desc: `[Aylık Sabit Ödeme] ${billName}`,
     date: new Date().toISOString().split('T')[0],
     paymentMethod: 'nakit'
   });
 
   saveBills();
-  toast(`✓ "${b.name}" ödendi olarak işaretlendi ve ${fmt(b.amount)} ₺ gider bütçenize yazıldı!`, 'ok');
+  toast(`✓ "${billName}" ödendi olarak işaretlendi ve ${fmt(b.amount)} ₺ gider bütçenize yazıldı!`, 'ok');
 }
 
 function unpayBill(id) {
   const b = billsData.find(x => String(x.id) === String(id));
-  if (!b || !b.paidMonths) return;
+  if (!b) return;
+  const billName = b.name || b.title || 'Sabit Ödeme';
   const currentMonth = getCurrentMonthKey();
-  b.paidMonths = b.paidMonths.filter(m => m !== currentMonth);
-  saveBills();
+  b.paidMonths = (b.paidMonths || []).filter(m => m !== currentMonth);
+  b.isPaid = false;
+  b.paidAt = null;
 
   loadFinance();
-  const descTag = normTr(`[Aylık Sabit Ödeme] ${b.name}`);
+  const descTag = normTr(`[Aylık Sabit Ödeme] ${billName}`);
   const linkedTx = [...financeData].reverse().find(t =>
     t.type === 'gider' &&
     normTr(t.desc) === descTag &&
@@ -6275,21 +6375,24 @@ function unpayBill(id) {
     renderFinMonth();
     updateHomeSummary();
     if (typeof renderInvest === 'function') renderInvest();
-    toast(`✓ "${b.name}" ödemesi geri alındı ve ${fmt(linkedTx.amount)} ₺ Nakit bakiyenize iade edildi!`, 'ok');
+    saveBills();
+    toast(`✓ "${billName}" ödemesi geri alındı ve ${fmt(linkedTx.amount)} ₺ Nakit bakiyenize iade edildi!`, 'ok');
   } else {
-    toast(`"${b.name}" ödeme durumu geri alındı.`, 'ok');
+    saveBills();
+    toast(`"${billName}" ödeme durumu geri alındı.`, 'ok');
   }
 }
 
 function cancelBill(id) {
-  const b = billsData.find(x => x.id === id);
+  const b = billsData.find(x => String(x.id) === String(id));
   if (!b) return;
-  if (!confirm(`"${b.name}" ödemesini artık ödemeniz gerekmiyor mu? Kalıcı olarak silinecektir.`)) return;
+  const billName = b.name || b.title || 'Sabit Ödeme';
+  if (!confirm(`"${billName}" ödemesini artık ödemeniz gerekmiyor mu? Kalıcı olarak silinecektir.`)) return;
 
-  billsData = billsData.filter(x => x.id !== id);
+  billsData = billsData.filter(x => String(x.id) !== String(id));
   saveBills();
   if (typeof sbDeleteBillItem === 'function') sbDeleteBillItem(id);
-  toast(`✓ "${b.name}" sabit ödemelerden kaldırıldı.`, 'ok');
+  toast(`✓ "${billName}" sabit ödemelerden kaldırıldı.`, 'ok');
 }
 
 function openAddBill() {
@@ -6322,10 +6425,14 @@ function submitAddBill(e) {
     billsData.push({
       id: uid(),
       name,
+      title: name,
       amount,
       day,
+      dueDay: day,
       catId,
       paidMonths: [],
+      isPaid: false,
+      paidAt: null,
       createdAt: Date.now()
     });
 
@@ -11242,6 +11349,10 @@ async function sbPullUserData(username) {
   (Array.isArray(products) ? products : []).forEach(lp => {
     if (lp && lp.id) localPrevMap.set(String(lp.id), lp);
   });
+  const localBillsPrevMap = new Map();
+  (Array.isArray(billsData) ? billsData : []).forEach(lb => {
+    if (lb && lb.id) localBillsPrevMap.set(String(lb.id), lb);
+  });
 
   try {
     const [finRes, invRes, billRes, prodRes, prodMetaRes, appRes] = await Promise.all([
@@ -11288,15 +11399,33 @@ async function sbPullUserData(username) {
     }
 
     if (!billRes.error && Array.isArray(billRes.data) && billRes.data.length > 0) {
-      billsData = billRes.data.map(d => ({
-        id: d.id,
-        title: d.title,
-        amount: Number(d.amount),
-        dueDay: Number(d.due_day),
-        isPaid: Boolean(d.is_paid),
-        paidAt: d.paid_at
-      }));
+      let needBillsBackfill = false;
+      billsData = billRes.data.map(d => {
+        const prevB = localBillsPrevMap.get(String(d.id));
+        const normalized = normalizeBillItem({
+          id: d.id,
+          name: d.title || '',
+          title: d.title || '',
+          amount: Number(d.amount),
+          day: Number(d.due_day || 1),
+          dueDay: Number(d.due_day || 1),
+          catId: d.category || (prevB && prevB.catId) || 'fatura',
+          isPaid: Boolean(d.is_paid),
+          paidAt: d.paid_at || null
+        }, prevB, financeData);
+        if (normalized && (
+          (!d.title && normalized.name) ||
+          (Number(d.due_day || 0) !== normalized.day) ||
+          (Boolean(d.is_paid) !== Boolean(normalized.isPaid))
+        )) {
+          needBillsBackfill = true;
+        }
+        return normalized;
+      }).filter(Boolean);
       safeStorageSet(getUserScopedKey(SBK), billsData);
+      if (needBillsBackfill && typeof sbPushExistingBills === 'function') {
+        sbPushExistingBills(username);
+      }
     }
 
     const cloudMetaMap = new Map();
@@ -11385,6 +11514,7 @@ async function sbPullUserData(username) {
     if (typeof renderFinTrans === 'function' && currentFinTab === 'trans') renderFinTrans();
     if (typeof renderInvest === 'function') renderInvest();
     if (typeof renderBills === 'function') renderBills();
+    if (typeof renderBillsReminder === 'function') renderBillsReminder();
     if (typeof renderAll === 'function') renderAll();
     if (typeof cmpCurrentName !== 'undefined' && cmpCurrentName && typeof renderCmpRecords === 'function') {
       renderCmpRecords();
@@ -11807,15 +11937,24 @@ async function sbPushExistingBills(username) {
   const sb = await initSupabase();
   if (!sb || !billsData || !billsData.length) return;
   const dbUser = getDbUsername(username);
-  const rows = billsData.map(b => ({
-    id: String(b.id),
-    username: dbUser,
-    title: b.title || '',
-    amount: Number(b.amount || 0),
-    due_day: Number(b.dueDay || 1),
-    is_paid: Boolean(b.isPaid),
-    paid_at: b.paidAt || null
-  }));
+  const currentMonth = getCurrentMonthKey();
+  const rows = billsData.map(b => {
+    const billName = String(b.name || b.title || '').trim();
+    const billDay = Math.min(31, Math.max(1, Number(b.day || b.dueDay || 1)));
+    const paidThisMonth = isBillPaidForMonth(b, currentMonth);
+    const paidAtVal = paidThisMonth
+      ? (b.paidAt && String(b.paidAt).startsWith(currentMonth) ? b.paidAt : new Date().toISOString())
+      : null;
+    return {
+      id: String(b.id),
+      username: dbUser,
+      title: billName,
+      amount: Number(b.amount || 0),
+      due_day: billDay,
+      is_paid: paidThisMonth,
+      paid_at: paidAtVal
+    };
+  });
   try { await sb.from('mt_bills').upsert(rows); } catch(e) {}
 }
 
