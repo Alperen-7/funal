@@ -2990,6 +2990,9 @@ function handleLogout() {
   billsData = [];
   products = [];
   friendProducts = [];
+  if (typeof _photoMemCache !== 'undefined' && _photoMemCache && typeof _photoMemCache.clear === 'function') {
+    _photoMemCache.clear();
+  }
   if (typeof _seenFriendNotifIds !== 'undefined' && _seenFriendNotifIds && typeof _seenFriendNotifIds.clear === 'function') {
     _seenFriendNotifIds.clear();
   }
@@ -5866,10 +5869,19 @@ function saveFriendProductsCache() {
   try {
     const active = localStorage.getItem(AUTH_KEY);
     if (!active) return;
+    if (typeof cacheProductPhotosInMemoryAndIdb === 'function') {
+      cacheProductPhotosInMemoryAndIdb(friendProducts, 'fr_');
+    }
     const slim = (friendProducts || []).map(p => {
       const copy = { ...p };
       delete copy.financeId;
       delete copy.paymentMethod;
+      delete copy._pendingPhotoIdb;
+      if (typeof isRealPhotoUrl === 'function' && isRealPhotoUrl(copy.img) && copy.img.startsWith('data:image/')) {
+        copy.img = MT_PHOTO_IDB_MARKER;
+      } else if (p._pendingPhotoIdb) {
+        copy.img = MT_PHOTO_IDB_MARKER;
+      }
       return copy;
     });
     safeStorageSet(getUserScopedKey(FR_PROD_CACHE_KEY), slim);
@@ -5912,6 +5924,17 @@ function loadFriendProducts() {
         const compositeId = `frprod_${fr.username}_${pid}`;
         if (seenIds.has(compositeId)) return;
         seenIds.add(compositeId);
+        let resolvedLocalImg = p.img || null;
+        let pendingLocalIdb = false;
+        if (resolvedLocalImg === MT_PHOTO_IDB_MARKER) {
+          const cachedLocalB64 = _photoMemCache.get(pid) || _photoMemCache.get('fr_' + compositeId) || null;
+          if (cachedLocalB64) {
+            resolvedLocalImg = cachedLocalB64;
+          } else {
+            resolvedLocalImg = null;
+            pendingLocalIdb = true;
+          }
+        }
         merged.push({
           id: compositeId,
           originalId: pid,
@@ -5923,7 +5946,8 @@ function loadFriendProducts() {
           price: Number(p.price || 0),
           date: p.date || '',
           note: p.note || '',
-          img: p.img || null,
+          img: resolvedLocalImg,
+          _pendingPhotoIdb: pendingLocalIdb || undefined,
           createdAt: p.createdAt || '',
           isFriendProduct: true,
           ownerUsername: fr.username,
@@ -5939,10 +5963,23 @@ function loadFriendProducts() {
         const compositeId = String(cp.id || `frprod_${fr.username}_${pid}`);
         if (seenIds.has(compositeId)) return;
         seenIds.add(compositeId);
+        let resolvedImg = cp.img || null;
+        let pendingIdb = false;
+        if (resolvedImg === MT_PHOTO_IDB_MARKER) {
+          const cachedB64 = _photoMemCache.get('fr_' + compositeId) || _photoMemCache.get(pid) || null;
+          if (cachedB64) {
+            resolvedImg = cachedB64;
+          } else {
+            resolvedImg = null;
+            pendingIdb = true;
+          }
+        }
         merged.push({
           ...cp,
           id: compositeId,
           originalId: pid,
+          img: resolvedImg,
+          _pendingPhotoIdb: pendingIdb || undefined,
           isFriendProduct: true,
           ownerUsername: fr.username,
           ownerDisplayName: fr.displayName,
@@ -5952,6 +5989,12 @@ function loadFriendProducts() {
     }
   });
   friendProducts = merged;
+  if (cachedCloud.some(cp => cp && typeof cp.img === 'string' && cp.img.startsWith('data:image/'))) {
+    saveFriendProductsCache();
+  }
+  if (friendProducts.some(p => p && p._pendingPhotoIdb) && typeof hydrateProductPhotosFromIdb === 'function') {
+    hydrateProductPhotosFromIdb();
+  }
 }
 
 function getVisibleMarketProducts() {
@@ -6638,21 +6681,255 @@ function normalizeProductsCaseInPlace() {
   return changed;
 }
 
+const MT_PHOTO_DB_NAME = 'mytakip_photos_v1';
+const MT_PHOTO_STORE_NAME = 'photos';
+const MT_PHOTO_IDB_MARKER = '__idb__';
+const _photoMemCache = new Map();
+let _mtPhotoDbPromise = null;
+let _mtPhotoHydratePromise = null;
+
+function isPhotoIdbSupported() {
+  try {
+    return typeof indexedDB !== 'undefined' && indexedDB && typeof indexedDB.open === 'function';
+  } catch(e) { return false; }
+}
+
+function isRealPhotoUrl(val) {
+  return typeof val === 'string' && val.length > 20 && val !== MT_PHOTO_IDB_MARKER && (
+    val.startsWith('data:image/') || val.startsWith('http://') || val.startsWith('https://') || val.startsWith('blob:')
+  );
+}
+
+function openPhotoIdb() {
+  if (!isPhotoIdbSupported()) return Promise.resolve(null);
+  if (_mtPhotoDbPromise) return _mtPhotoDbPromise;
+  _mtPhotoDbPromise = new Promise(resolve => {
+    try {
+      const req = indexedDB.open(MT_PHOTO_DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        try {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(MT_PHOTO_STORE_NAME)) {
+            db.createObjectStore(MT_PHOTO_STORE_NAME, { keyPath: 'id' });
+          }
+        } catch(e) {}
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => { _mtPhotoDbPromise = null; resolve(null); };
+      req.onblocked = () => resolve(null);
+    } catch(e) {
+      _mtPhotoDbPromise = null;
+      resolve(null);
+    }
+  });
+  return _mtPhotoDbPromise;
+}
+
+async function mtPhotoDbPutBatch(pairs) {
+  if (!Array.isArray(pairs) || !pairs.length) return false;
+  const db = await openPhotoIdb();
+  if (!db) return false;
+  return new Promise(resolve => {
+    try {
+      const tx = db.transaction(MT_PHOTO_STORE_NAME, 'readwrite');
+      const store = tx.objectStore(MT_PHOTO_STORE_NAME);
+      pairs.forEach(item => {
+        if (item && item.id && isRealPhotoUrl(item.data)) {
+          store.put({ id: String(item.id), data: item.data, updatedAt: Date.now() });
+        }
+      });
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+      tx.onabort = () => resolve(false);
+    } catch(e) { resolve(false); }
+  });
+}
+
+async function mtPhotoDbGetAll() {
+  const db = await openPhotoIdb();
+  if (!db) return new Map();
+  return new Promise(resolve => {
+    try {
+      const tx = db.transaction(MT_PHOTO_STORE_NAME, 'readonly');
+      const store = tx.objectStore(MT_PHOTO_STORE_NAME);
+      const req = store.getAll();
+      req.onsuccess = () => {
+        const map = new Map();
+        const rows = Array.isArray(req.result) ? req.result : [];
+        rows.forEach(r => {
+          if (r && r.id && isRealPhotoUrl(r.data)) map.set(String(r.id), r.data);
+        });
+        resolve(map);
+      };
+      req.onerror = () => resolve(new Map());
+    } catch(e) { resolve(new Map()); }
+  });
+}
+
+async function mtPhotoDbDelete(id) {
+  if (!id) return;
+  _photoMemCache.delete(String(id));
+  const db = await openPhotoIdb();
+  if (!db) return;
+  return new Promise(resolve => {
+    try {
+      const tx = db.transaction(MT_PHOTO_STORE_NAME, 'readwrite');
+      tx.objectStore(MT_PHOTO_STORE_NAME).delete(String(id));
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    } catch(e) { resolve(); }
+  });
+}
+
+function cacheProductPhotosInMemoryAndIdb(list, keyPrefix) {
+  if (!Array.isArray(list) || !list.length) return;
+  const pairs = [];
+  list.forEach(p => {
+    if (!p || !p.id) return;
+    const pid = (keyPrefix || '') + String(p.id);
+    if (isRealPhotoUrl(p.img)) {
+      _photoMemCache.set(pid, p.img);
+      pairs.push({ id: pid, data: p.img });
+    }
+  });
+  if (pairs.length > 0 && isPhotoIdbSupported()) {
+    mtPhotoDbPutBatch(pairs);
+  }
+}
+
+function stripPhotosForLocalStorage(list, keyPrefix) {
+  return (Array.isArray(list) ? list : []).map(p => {
+    if (!p) return p;
+    const copy = { ...p };
+    delete copy._pendingPhotoIdb;
+    const pid = (keyPrefix || '') + String(p.id || '');
+    if (isRealPhotoUrl(copy.img) && copy.img.startsWith('data:image/')) {
+      copy.img = MT_PHOTO_IDB_MARKER;
+    } else if (p._pendingPhotoIdb) {
+      copy.img = MT_PHOTO_IDB_MARKER;
+    } else if (copy.img === MT_PHOTO_IDB_MARKER && !_photoMemCache.has(pid)) {
+      copy.img = null;
+    }
+    return copy;
+  });
+}
+
+function persistProductsToLocal(list) {
+  const key = getUserScopedKey(SK);
+  const safeList = Array.isArray(list) ? list : [];
+  cacheProductPhotosInMemoryAndIdb(safeList, '');
+
+  if (isPhotoIdbSupported()) {
+    const slimList = stripPhotosForLocalStorage(safeList, '');
+    return safeStorageSet(key, slimList);
+  }
+
+  const directRes = safeStorageSet(key, safeList);
+  if (directRes.ok) return directRes;
+
+  const hasInlinePhotos = safeList.some(p => p && isRealPhotoUrl(p.img) && p.img.startsWith('data:image/'));
+  if (hasInlinePhotos) {
+    const slimFallback = stripPhotosForLocalStorage(safeList, '');
+    const fbRes = safeStorageSet(key, slimFallback);
+    if (fbRes.ok) return fbRes;
+  }
+  return directRes;
+}
+
+function hydrateProductPhotosFromIdb() {
+  if (!isPhotoIdbSupported()) return Promise.resolve();
+  if (_mtPhotoHydratePromise) return _mtPhotoHydratePromise;
+  _mtPhotoHydratePromise = (async () => {
+    try {
+      const map = await mtPhotoDbGetAll();
+      let changed = false;
+      map.forEach((data, id) => {
+        if (!_photoMemCache.has(id)) _photoMemCache.set(id, data);
+      });
+      (products || []).forEach(p => {
+        if (!p || !p.id) return;
+        if (!p._pendingPhotoIdb && p.img !== MT_PHOTO_IDB_MARKER) return;
+        const cached = _photoMemCache.get(String(p.id));
+        if (cached) {
+          p.img = cached;
+          delete p._pendingPhotoIdb;
+          changed = true;
+        } else {
+          if (p.img === MT_PHOTO_IDB_MARKER) p.img = null;
+          delete p._pendingPhotoIdb;
+        }
+      });
+      (friendProducts || []).forEach(p => {
+        if (!p || !p.id) return;
+        if (!p._pendingPhotoIdb && p.img !== MT_PHOTO_IDB_MARKER) return;
+        const cached = _photoMemCache.get('fr_' + String(p.id)) || (p.originalId ? _photoMemCache.get(String(p.originalId)) : null);
+        if (cached) {
+          p.img = cached;
+          delete p._pendingPhotoIdb;
+          changed = true;
+        } else {
+          if (p.img === MT_PHOTO_IDB_MARKER) p.img = null;
+          delete p._pendingPhotoIdb;
+        }
+      });
+      if (changed && typeof renderAll === 'function') {
+        renderAll();
+      }
+    } catch(e) {} finally {
+      _mtPhotoHydratePromise = null;
+    }
+  })();
+  return _mtPhotoHydratePromise;
+}
+
+async function ensurePhotosHydrated() {
+  const needsHydrate = (products || []).some(p => p && p._pendingPhotoIdb);
+  if (needsHydrate || _mtPhotoHydratePromise) {
+    await hydrateProductPhotosFromIdb();
+  }
+}
+
 function load() {
   const key = getUserScopedKey(SK);
+  let hadLegacyInlinePhotos = false;
   try {
     let raw = localStorage.getItem(key);
     products = JSON.parse(raw) || [];
   } catch(e) { products = []; }
-  if (normalizeProductsCaseInPlace()) {
-    safeStorageSet(key, products);
+
+  let needsHydrate = false;
+  (products || []).forEach(p => {
+    if (!p || !p.id) return;
+    if (isRealPhotoUrl(p.img) && p.img.startsWith('data:image/')) {
+      _photoMemCache.set(String(p.id), p.img);
+      hadLegacyInlinePhotos = true;
+    } else if (p.img === MT_PHOTO_IDB_MARKER) {
+      const memImg = _photoMemCache.get(String(p.id));
+      if (memImg) {
+        p.img = memImg;
+      } else {
+        p.img = null;
+        p._pendingPhotoIdb = true;
+        needsHydrate = true;
+      }
+    }
+  });
+
+  const caseChanged = normalizeProductsCaseInPlace();
+  if (hadLegacyInlinePhotos && isPhotoIdbSupported()) {
+    persistProductsToLocal(products);
+  } else if (caseChanged) {
+    persistProductsToLocal(products);
+  }
+  if (needsHydrate) {
+    hydrateProductPhotosFromIdb();
   }
   loadFriendships();
   loadFriendProducts();
   buildColors();
 }
 function save() {
-  const res = safeStorageSet(getUserScopedKey(SK), products);
+  const res = persistProductsToLocal(products);
   if (!res.ok) return res;
   buildColors();
   const activeUser = localStorage.getItem(AUTH_KEY);
@@ -7922,7 +8199,7 @@ function applyCroppedImage() {
   sw = Math.max(10, Math.min(sw, natW - sx));
   sh = Math.max(10, Math.min(sh, natH - sy));
 
-  const maxOut = 720;
+  const maxOut = 480;
   let dw = sw, dh = sh;
   if (dw > maxOut || dh > maxOut) {
     if (dw > dh) {
@@ -7947,7 +8224,10 @@ function applyCroppedImage() {
       console.error('Kırpma hatası:', err);
     }
   }
-  const croppedB64 = (canvas.toDataURL ? canvas.toDataURL('image/jpeg', 0.82) : (cropState.sourceDataUrl || ''));
+  let croppedB64 = (canvas.toDataURL ? canvas.toDataURL('image/jpeg', 0.70) : (cropState.sourceDataUrl || ''));
+  if (canvas.toDataURL && croppedB64 && croppedB64.length > 90000) {
+    croppedB64 = canvas.toDataURL('image/jpeg', 0.55);
+  }
 
   if (cropState.targetType === 'add') {
     imgB64 = croppedB64;
@@ -8024,12 +8304,14 @@ function removeProductPhoto(prodId) {
   if (!confirm(`"${p.name}" ürününün fotoğrafı kaldırılsın mı?`)) return;
   const prevImg = p.img;
   p.img = null;
+  delete p._pendingPhotoIdb;
   const saveRes = save();
   if (!saveRes.ok) {
     p.img = prevImg;
     toast(`❌ Fotoğraf kaldırılamadı: ${saveRes.reason}`, 'err');
     return;
   }
+  mtPhotoDbDelete(p.id);
   renderAll();
   openDet(p.id);
   toast('✓ Ürün fotoğrafı kaldırıldı.', 'ok');
@@ -8128,7 +8410,7 @@ function submitProduct(e) {
 
   const rollbackAll = () => {
     products = prevProducts;
-    if (prodSaved) safeStorageSet(getUserScopedKey(SK), products);
+    if (prodSaved) persistProductsToLocal(products);
     if (metropolChanged) {
       metropolBalance = prevMetropol;
       safeStorageSet(getUserScopedKey(SMK), String(metropolBalance));
@@ -9079,7 +9361,7 @@ function addSelectedOcr() {
 
   const rollbackOcr = () => {
     products = prevProducts;
-    if (prodSaved) safeStorageSet(getUserScopedKey(SK), products);
+    if (prodSaved) persistProductsToLocal(products);
     if (metropolChanged) {
       metropolBalance = prevMetropol;
       safeStorageSet(getUserScopedKey(SMK), String(metropolBalance));
@@ -9535,6 +9817,7 @@ function executeDeleteProduct(id, alsoDeleteExpense) {
   }
 
   products = products.filter(x => x.id !== id);
+  if (typeof mtPhotoDbDelete === 'function') mtPhotoDbDelete(id);
   save();
   renderAll();
   closeDet();
@@ -11137,13 +11420,25 @@ async function exportAppData() {
   }
   const passphrase = prompt('Yedek dosyasını AES-256 ile şifrelemek için bir güvenlik parolası belirleyin:\n(Boş bırakırsanız sistem yönetici anahtarınızla otomatik şifrelenir)') || '';
   load(); loadFinance(); loadMetropol(); loadInvest(); loadBills();
+  await ensurePhotosHydrated();
   const nowIso = new Date().toISOString();
 
   const allUserData = {};
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i);
     if (k && (k.startsWith('gg_v1_') || k.startsWith('mt_v3_') || k.startsWith('mt_metropol_v1_') || k.startsWith('mt_invest_v1_') || k.startsWith('mt_invest_trades_v1_') || k.startsWith('mt_bills_v1_'))) {
-      try { allUserData[k] = JSON.parse(localStorage.getItem(k)); } catch(e) { allUserData[k] = localStorage.getItem(k); }
+      try {
+        let parsedVal = JSON.parse(localStorage.getItem(k));
+        if (k.startsWith('mt_v3_') && Array.isArray(parsedVal)) {
+          parsedVal = parsedVal.map(item => {
+            if (item && item.img === MT_PHOTO_IDB_MARKER) {
+              return { ...item, img: _photoMemCache.get(String(item.id)) || null };
+            }
+            return item;
+          });
+        }
+        allUserData[k] = parsedVal;
+      } catch(e) { allUserData[k] = localStorage.getItem(k); }
     }
   }
 
@@ -11226,7 +11521,12 @@ async function importAppData(e) {
       if (data.allUserData && typeof data.allUserData === 'object') {
         Object.entries(data.allUserData).forEach(([k, v]) => {
           try {
-            localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v));
+            if (k.startsWith('mt_v3_') && Array.isArray(v) && isPhotoIdbSupported()) {
+              cacheProductPhotosInMemoryAndIdb(v, '');
+              localStorage.setItem(k, JSON.stringify(stripPhotosForLocalStorage(v, '')));
+            } else {
+              localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v));
+            }
           } catch(e) {}
         });
       }
@@ -11409,6 +11709,7 @@ async function sbPullUserData(username) {
   if (!sb) return;
 
   const dbUser = getDbUsername(username);
+  await ensurePhotosHydrated();
   const localPrevMap = new Map();
   (Array.isArray(products) ? products : []).forEach(lp => {
     if (lp && lp.id) localPrevMap.set(String(lp.id), lp);
@@ -11537,7 +11838,7 @@ async function sbPullUserData(username) {
             market: d.market,
             date: dateVal,
             note: noteVal,
-            img: d.image_url || (lp && lp.img) || null,
+            img: (isRealPhotoUrl(d.image_url) ? d.image_url : null) || (lp && isRealPhotoUrl(lp.img) ? lp.img : null) || (_photoMemCache.get(pid) || null),
             paymentMethod: lp && lp.paymentMethod ? lp.paymentMethod : undefined,
             financeId: lp && lp.financeId ? lp.financeId : null,
             createdAt: (lp && lp.createdAt) || d.created_at || new Date().toISOString()
@@ -11552,7 +11853,7 @@ async function sbPullUserData(username) {
           return mergedProd;
         });
         normalizeProductsCaseInPlace();
-        safeStorageSet(getUserScopedKey(SK), products);
+        persistProductsToLocal(products);
         if (needMetaBackfill.length > 0) {
           sbPushProductMetaBatch(username, needMetaBackfill);
         }
@@ -12076,8 +12377,10 @@ async function sbPushExistingBills(username) {
 async function sbPushExistingProducts(username) {
   const sb = await initSupabase();
   if (!sb || !products || !products.length) return;
+  if (typeof ensurePhotosHydrated === 'function') await ensurePhotosHydrated();
   const dbUser = getDbUsername(username);
   const rows = products.map(p => {
+    const resolvedImg = isRealPhotoUrl(p.img) ? p.img : (_photoMemCache.get(String(p.id)) || '');
     const row = {
       id: String(p.id),
       username: dbUser,
@@ -12085,7 +12388,7 @@ async function sbPushExistingProducts(username) {
       category: p.category || '',
       price: Number(p.price || 0),
       market: p.market || '',
-      image_url: p.img || ''
+      image_url: resolvedImg
     };
     if (p.brand) row.brand = p.brand;
     if (p.weight) row.weight = p.weight;
